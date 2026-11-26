@@ -14,12 +14,21 @@ proc ::ttrek::web::adapters::bind {commandsVar catalog mounts package args} {
 }
 
 # Use the same signatures, argument checks and URL construction as hosted requests.
-proc ::ttrek::web::adapters::samples {catalog mounts method user} {
+proc ::ttrek::web::adapters::samples {catalog mounts method user {permission {}} {groups {}}} {
     set commands {}
-    bind commands $catalog $mounts ttrek-web-user [list expr true]
+    set writer {}
+    if {$method eq "POST" && [dict exists $user id] && $permission eq "app.admin"} {
+        set writer [list ::ttrek::web::adapters::sample_membership $groups]
+    }
+    bind commands $catalog $mounts ttrek-web-user [dict create google_login [list expr true] permissions [list $permission] membership $writer]
     set allowed [expr {$method eq "POST" && [dict exists $user id]}]
     bind commands $catalog $mounts ttrek-web-payments [list expr true] $allowed ::ttrek::web::adapters::sample_payment
     return $commands
+}
+
+proc ::ttrek::web::adapters::sample_membership {groups operation group uid} {
+    if {![dict exists $groups $group]} {return -code error -errorcode {TTREK DATA 404} "Unknown group."}
+    return {}
 }
 
 proc ::ttrek::web::adapters::sample_payment {operation args} {

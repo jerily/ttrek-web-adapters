@@ -1,6 +1,6 @@
 {
   "name": "ttrek-web-adapters",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Restricted Tcl commands and manuals for generated web handlers.",
   "dependencies": {
     "tcl": "^9.1.0",

@@ -119,15 +119,3 @@ set quantity [persist db_increment cart_items $keys quantity]
 | `db_compile statement ?-dialect dialect? ?-params dict? ?-nulls names? ?-prefix name?` | Inspect generated SQL, bindings and required parameters without executing. |
 | `db_define_table name columnDict ?-schema schema? ?-primary_key names? ?-unique columnLists? ?-foreign_keys definitions?` | Build a table definition in memory. |
 | `db_schema_sql definition ?-dialect dialect? ?-prefix name?` | Generate CREATE TABLE SQL for inspection. Declare installed tables in the project's schema files. |
-
-## Mounted handler commands
-
-| Syntax | Purpose |
-| --- | --- |
-| `accounts google_login return_to` | Get Google sign-in availability and the login URL for a local return path. |
-| `payments availability` | Check whether billing is connected. |
-| `payments order_checkout amount currency` | Quote an order in minor currency units and return its checkout ID and URL. |
-| `payments payment_status checkout_id` | Reconcile an owned payment and return its status. |
-| `payments close_checkout checkout_id` | Close an unused checkout or reconcile an existing payment attempt. Inspect the returned status before releasing a reservation. |
-
-The account command requires the account mount. Payment commands require the account and billing mounts. Checkout creation, reconciliation and closure require a signed-in same-origin POST on the current live preview. [Account manual](ttrek-web-user.md) · [Payment manual](ttrek-web-payments.md)

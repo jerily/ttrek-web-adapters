@@ -1,5 +1,5 @@
 package require tcltest
-package require ttrek-web-adapters 0.1.1
+package require ttrek-web-adapters 0.1.2
 namespace import ::tcltest::test
 
 test phases-1 {definitions and requests get their respective commands} -setup {
