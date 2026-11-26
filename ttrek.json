@@ -1,0 +1,31 @@
+{
+  "name": "ttrek-web-adapters",
+  "version": "0.1.0",
+  "description": "Restricted Tcl commands and manuals for generated web handlers.",
+  "dependencies": {
+    "tcl": "^9.1.0",
+    "twebserver": "^1.47.60",
+    "jinja2-tcl": "^0.2.0",
+    "tjson": "^1.0.30",
+    "ksuid-tcl": "^1.0.5",
+    "tpersist": "^0.1.10",
+    "ttrek-web-user": "^1.1.2"
+  },
+  "build": {
+    "default": [
+      {
+        "cmd": "cd",
+        "dirname": "$SOURCE_DIR"
+      },
+      {
+        "cmd": "make_install",
+        "options": [
+          {
+            "name": "PREFIX",
+            "value": "$INSTALL_DIR"
+          }
+        ]
+      }
+    ]
+  }
+}

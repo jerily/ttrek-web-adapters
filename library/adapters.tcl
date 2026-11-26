@@ -1,0 +1,55 @@
+package require Tcl 9.1
+namespace eval ::ttrek::web::adapters {
+    variable root [file dirname [file dirname [file normalize [info script]]]]
+    foreach module {clock response persist inspect mounts} {
+        source [file join $root library $module.tcl]
+    }
+    unset module
+}
+
+proc ::ttrek::web::adapters::docs_dir {} {
+    variable root
+    return [file join $root docs]
+}
+
+# Bind trusted command prefixes as Tcl lists, including any fixed arguments.
+proc ::ttrek::web::adapters::install_aliases {child bindings} {
+    dict for {name prefix} $bindings {
+        interp alias $child $name {} {*}$prefix
+    }
+}
+
+# Prepare a fresh child for evaluating generated app definitions.
+proc ::ttrek::web::adapters::install {child templates} {
+    if {![interp issafe $child]} {error "Expected a safe handler interpreter"}
+    package require jinja2 0.2.0
+    package require tjson 1.0.30
+    package require twebserver 1.47.60
+    foreach name {interp after update vwait package chan puts read gets flush fileevent coroutine} {
+        if {$name in [interp eval $child {info commands}]} {interp hide $child $name restricted_$name}
+    }
+    interp eval $child {namespace eval ::app {}; namespace eval ::persist {}}
+    install_clock $child
+    install_aliases $child [dict create \
+        ::encode_query ::twebserver::encode_query \
+        ::urlencode ::twebserver::encode_uri_component \
+        ::decode_uri_component ::ttrek::web::adapters::decode_uri_component \
+        ::respond ::ttrek::web::adapters::respond \
+        ::respond_json ::ttrek::web::adapters::respond_json \
+        ::redirect ::ttrek::web::adapters::redirect \
+        ::render [list ::ttrek::web::adapters::render $templates]]
+    protect_inspectors $child
+    install_persist $child
+}
+
+# The worker enables these operations after checking the loaded procedures.
+proc ::ttrek::web::adapters::bind_request {child persistBroker mountBindings} {
+    set bindings [dict create ::public_id ::ttrek::web::adapters::public_id]
+    foreach name [broker_operations] {
+        dict set bindings ::persist::$name [list {*}$persistBroker $name]
+    }
+    dict for {name prefix} $mountBindings {dict set bindings ::$name $prefix}
+    install_aliases $child $bindings
+}
+
+package provide ttrek-web-adapters 0.1.0
