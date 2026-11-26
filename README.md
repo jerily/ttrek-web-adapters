@@ -1,0 +1,25 @@
+# ttrek-web-adapters
+
+This private Tcl 9.1 package supplies the commands available to generated web handlers. The trusted interpreter loads the package. Each invocation starts with a fresh safe child.
+
+```tcl
+package require ttrek-web-adapters 0.1.0
+set child [interp create -safe]
+try {
+    ::ttrek::web::adapters::install $child $templates
+    # The worker sets its limits before evaluating app code.
+    interp recursionlimit $child 150
+    interp limit $child command -value 100000
+    interp limit $child time -seconds [expr {[clock seconds] + 1}]
+    interp eval $child $module
+    ::ttrek::web::adapters::check_handler $child $handler
+    ::ttrek::web::adapters::bind_request $child $persistBroker $mountBindings
+    interp eval $child [list $handler $request $params $user]
+} finally {
+    interp delete $child
+}
+```
+
+`templates` maps app template paths to their contents. `persistBroker` is a trusted command prefix that receives a database operation and its arguments. `mountBindings` maps available handler commands to trusted command prefixes. The host supplies the authenticated request, transaction, mount catalog, process isolation and deadlines. A validator can load and check procedures using the first phase alone.
+
+The generator uses `::ttrek::web::adapters::install_clock` and `::ttrek::web::adapters::install_aliases` on its own safe child. `::ttrek::web::adapters::docs_dir` returns the installed directory containing the [handler command reference](docs/commands.md).

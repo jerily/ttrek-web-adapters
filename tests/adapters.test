@@ -1,0 +1,31 @@
+package require tcltest
+package require ttrek-web-adapters 0.1.0
+namespace import ::tcltest::test
+
+test phases-1 {definitions and requests get their respective commands} -setup {
+    set child [interp create -safe]
+    ::ttrek::web::adapters::install $child {}
+} -body {
+    set before [$child eval {
+        list [info commands public_id] [info commands ::persist::db_execute] [info commands accounts] [info commands payments] [dict size [persist db_select users]]
+    }]
+    set fixed {provider with spaces}
+    ::ttrek::web::adapters::bind_request $child [list ::list db] [dict create accounts [list ::list $fixed]]
+    list [lrange $before 0 3] [expr {[lindex $before 4] > 0}] [$child eval {
+        list [info commands public_id] [persist db_dialect] [accounts {one argument}] [info commands payments]
+    }]
+} -cleanup {interp delete $child} -result {{{} {} {} {}} 1 {public_id {db db_dialect} {{provider with spaces} {one argument}} {}}}
+
+test templates-1 {each interpreter renders with its own template dictionary} -body {
+    set first [interp create -safe]
+    set second [interp create -safe]
+    try {
+        ::ttrek::web::adapters::install $first {greet one}
+        ::ttrek::web::adapters::install $second {greet two}
+        list [$first eval {render greet {}}] [$second eval {render greet {}}]
+    } finally {interp delete $first; interp delete $second}
+} -result {{200 text/html one} {200 text/html two}}
+
+set failures $::tcltest::numTests(Failed)
+::tcltest::cleanupTests
+exit [expr {$failures != 0}]
