@@ -1,5 +1,5 @@
 package require tcltest
-package require ttrek-web-adapters 0.1.2
+package require ttrek-web-adapters 0.1.3
 namespace import ::tcltest::test
 
 test phases-1 {definitions and requests get their respective commands} -setup {
@@ -25,6 +25,33 @@ test templates-1 {each interpreter renders with its own template dictionary} -bo
         list [$first eval {render greet {}}] [$second eval {render greet {}}]
     } finally {interp delete $first; interp delete $second}
 } -result {{200 text/html one} {200 text/html two}}
+
+test widget-discovery {a mounted package's own metadata supplies the public names and access} -setup {
+    package require ttrek-web-core 0.1.2
+    set fixture [::tcltest::makeDirectory widget-metadata]
+    ::tcltest::makeFile {{
+        "format":"ttrek-web-api/1", "package":"garden-store", "summary":"Garden plots.",
+        "mount":{"command":"::garden::mount","prefix":{"option":"-prefix","default":"/plots","allowRoot":false},"docs":"readme.md"},
+        "inputs":{}, "router":{"engine":"tpathexp","strict":true}, "routerMiddleware":[], "routes":[],
+        "widgets":{"namespace":"garden","elements":{"beds":{"template":"beds.jinja","prepare":["::garden::beds"],
+                                                             "access":{"permission":"beds.read"}}}}
+    }} api.json $fixture
+    ::ttrek::web::core::register garden-store $fixture
+} -body {
+    set trusted {garden-store {requires {} description {Garden plots}}}
+    set mounts {garden-store /plots}
+    set results {}
+    foreach permission {{} beds.read} {
+        set commands [::ttrek::web::adapters::samples $trusted $mounts GET {id member} $permission]
+        set plan [{*}[dict get $commands widget] collect garden/beds]
+        set fields [{*}[dict get $commands -widget-page] $plan]
+        lappend results [lindex [dict get $fields widget_order] 1]
+    }
+    list [dict keys [::ttrek::web::adapters::widget_catalog $trusted $mounts]] $results \
+        [dict exists [::ttrek::web::adapters::samples $trusted {} GET {}] widget] \
+        [catch {::ttrek::web::adapters::widget_catalog {} $mounts} message] $message [info commands ::garden::beds]
+} -cleanup {::tcltest::removeDirectory $fixture} \
+    -result {garden/beds {{} {{S garden/beds}}} 0 1 {untrusted mount package: garden-store} {}}
 
 set failures $::tcltest::numTests(Failed)
 ::tcltest::cleanupTests

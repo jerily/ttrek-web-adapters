@@ -48,8 +48,8 @@ proc ::ttrek::web::adapters::bind_request {child persistBroker mountBindings} {
     foreach name [broker_operations] {
         dict set bindings ::persist::$name [list {*}$persistBroker $name]
     }
-    dict for {name prefix} $mountBindings {dict set bindings ::$name $prefix}
+    dict for {name prefix} [dict remove $mountBindings -widget-page] {dict set bindings ::$name $prefix}
     install_aliases $child $bindings
 }
 
-package provide ttrek-web-adapters 0.1.2
+package provide ttrek-web-adapters 0.1.3
