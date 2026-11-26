@@ -3,7 +3,7 @@ proc ::ttrek::web::adapters::broker_operations {} {
 }
 
 proc ::ttrek::web::adapters::install_persist {child} {
-    package require tpersist 0.1.10
+    package require tpersist 0.1.11
     set bindings {}
     set commands {}
     foreach name {
