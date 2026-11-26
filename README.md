@@ -3,7 +3,7 @@
 This private Tcl 9.1 package supplies the commands available to generated web handlers. The trusted interpreter loads the package. Each invocation starts with a fresh safe child.
 
 ```tcl
-package require ttrek-web-adapters 0.1.0
+package require ttrek-web-adapters 0.1.1
 set child [interp create -safe]
 try {
     ::ttrek::web::adapters::install $child $templates
@@ -23,3 +23,5 @@ try {
 `templates` maps app template paths to their contents. `persistBroker` is a trusted command prefix that receives a database operation and its arguments. `mountBindings` maps available handler commands to trusted command prefixes. The host supplies the authenticated request, transaction, mount catalog, process isolation and deadlines. A validator can load and check procedures using the first phase alone.
 
 The generator uses `::ttrek::web::adapters::install_clock` and `::ttrek::web::adapters::install_aliases` on its own safe child. `::ttrek::web::adapters::docs_dir` returns the installed directory containing the [handler command reference](docs/commands.md).
+
+Each package declares its safe command in the `mount` object of its `api.json`. For example, `ttrek-web-user` maps `accounts` to `::ttrek::web::user::safe_interp_accounts`, and `ttrek-web-payments` maps `payments` to `::ttrek::web::payments::safe_interp_payments`. The host and generator bind these commands for trusted, active mounts.
