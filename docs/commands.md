@@ -9,7 +9,8 @@ Generated route handlers declare three arguments, `{request params user}`, and r
 | `respond status body ?kind?` | Return a response. The default kind is `text/plain`. Other supported kinds are `text/html` and `application/json`. |
 | `respond_json status node` | Serialize a tjson typed node and return an `application/json` response. |
 | `redirect location ?status?` | Send an empty redirect response with a Location header. Defaults to 303 See Other. Use 302 for an explicit temporary redirect. |
-| `render name fields` | Render a template by its path relative to `templates/`. Pass a dictionary of field names to typed nodes. Returns an HTML response with status 200. |
+| `render name fields ?-widgets plan?` | Render a template by its path relative to `templates/`. Pass a dictionary of field names to typed nodes. Return this response from the handler to render an authorized widget plan. |
+| `widget collect selection ?selection ...?` | Build a plan for explicitly named widgets exported by this app's trusted mounts. Each selection is `{namespace/name ?properties? ?instance_name?}`. Collection performs zero database reads. |
 
 For `respond` and `respond_json`, supported status codes are 200, 201, 204, 400, 401, 403, 404, 409 and 422. Use an empty body for 204. The response body limit is 1 MiB in UTF-8.
 
@@ -21,6 +22,15 @@ proc ::app::welcome {request params user} {
 ```
 
 After a successful add-to-cart POST, use `return [redirect /cart]`. The browser follows with a GET, so refreshing the cart page repeats the GET. Return validation feedback directly when the POST fails.
+
+```tcl
+proc ::app::dashboard {request params user} {
+    set plan [widget collect user/account_actions {forum/recent_discussions {limit 5}}]
+    return [render dashboard.jinja {} -widgets $plan]
+}
+```
+
+Include `widgets.jinja` and use `{{ widget("user/account_actions") }}` for an individual slot. To lay out all explicitly selected slots, include `widgets/collection.jinja`, `widgets/grid.jinja` or `widgets/tabs.jinja`. The grid and tabs use `/_ttrek/widgets/widgets.css` and the module `/_ttrek/widgets/widgets.js`. Denied slots are omitted. A hosted page may request up to 10 instances. The host resolves providers only when the handler returns the widget page.
 
 Supply a path starting with a single `/`, optionally followed by a query string and fragment, such as `/cart?added=1#items`. Use at most 4096 printable ASCII characters. Percent-encode spaces and non-ASCII values with `urlencode`. Backslashes and leading double slashes (including an encoded second slash or backslash) are rejected.
 
