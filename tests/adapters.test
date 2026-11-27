@@ -1,5 +1,5 @@
 package require tcltest
-package require ttrek-web-adapters 0.1.3
+package require ttrek-web-adapters 0.1.4
 namespace import ::tcltest::test
 
 test phases-1 {definitions and requests get their respective commands} -setup {
@@ -27,15 +27,15 @@ test templates-1 {each interpreter renders with its own template dictionary} -bo
 } -result {{200 text/html one} {200 text/html two}}
 
 test widget-discovery {a mounted package's own metadata supplies the public names and access} -setup {
-    package require ttrek-web-core 0.1.2
+    package require ttrek-web-core 0.2.0
     set fixture [::tcltest::makeDirectory widget-metadata]
     ::tcltest::makeFile {{
-        "format":"ttrek-web-api/1", "package":"garden-store", "summary":"Garden plots.",
+        "format":"ttrek-web-app/1", "package":"garden-store", "summary":"Garden plots.",
         "mount":{"command":"::garden::mount","prefix":{"option":"-prefix","default":"/plots","allowRoot":false},"docs":"readme.md"},
         "inputs":{}, "router":{"engine":"tpathexp","strict":true}, "routerMiddleware":[], "routes":[],
         "widgets":{"namespace":"garden","elements":{"beds":{"template":"beds.jinja","prepare":["::garden::beds"],
                                                              "access":{"permission":"beds.read"}}}}
-    }} api.json $fixture
+    }} app.json $fixture
     ::ttrek::web::core::register garden-store $fixture
 } -body {
     set trusted {garden-store {requires {} description {Garden plots}}}

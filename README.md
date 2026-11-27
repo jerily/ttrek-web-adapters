@@ -3,7 +3,7 @@
 This private Tcl 9.1 package supplies the commands available to generated web handlers. The trusted interpreter loads the package. Each invocation starts with a fresh safe child.
 
 ```tcl
-package require ttrek-web-adapters 0.1.3
+package require ttrek-web-adapters 0.1.4
 set child [interp create -safe]
 try {
     ::ttrek::web::adapters::install $child $templates
@@ -24,6 +24,6 @@ try {
 
 The generator uses `::ttrek::web::adapters::install_clock` and `::ttrek::web::adapters::install_aliases` on its own safe child. `::ttrek::web::adapters::docs_dir` returns the installed directory containing the [handler command reference](docs/commands.md).
 
-Each package declares its safe command in the `mount` object of its `api.json`. For example, `ttrek-web-user` maps `accounts` to `::ttrek::web::user::safe_interp_accounts`, and `ttrek-web-payments` maps `payments` to `::ttrek::web::payments::safe_interp_payments`. The host and generator bind these commands for trusted, active mounts.
+Each package declares its safe command in the `mount` object of its `app.json`. For example, `ttrek-web-user` maps `accounts` to `::ttrek::web::user::safe_interp_accounts`, and `ttrek-web-payments` maps `payments` to `::ttrek::web::payments::safe_interp_payments`. The host and generator bind these commands for trusted, active mounts.
 
 A mounted package can also declare a `widgets` object in its manifest. The host and validator derive the available `widget collect` names from those exports. A generated handler returns `render name fields -widgets $plan` to compose a page from authorized provider fragments. [Handler command reference](docs/commands.md)

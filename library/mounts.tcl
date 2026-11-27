@@ -3,7 +3,7 @@ proc ::ttrek::web::adapters::bind {commandsVar catalog mounts package args} {
     upvar 1 $commandsVar commands
     if {![dict exists $mounts $package]} {return}
     if {![dict exists $catalog $package]} {error "untrusted mount package: $package"}
-    package require ttrek-web-core
+    package require ttrek-web-core 0.2.0
     set spec [dict get [::ttrek::web::core::manifest $package] mount]
     if {![dict exists $spec safeInterpCommand]} {return}
     set name [dict get $spec safeInterpCommand]
@@ -35,7 +35,7 @@ proc ::ttrek::web::adapters::widget_catalog {catalog mounts} {
     foreach package [dict keys $mounts] {
         if {![dict exists $catalog $package]} {error "untrusted mount package: $package"}
     }
-    package require ttrek-web-widgets 0.1.0
+    package require ttrek-web-widgets 0.1.1
     ::ttrek::web::widgets::catalog [dict keys $mounts]
 }
 
