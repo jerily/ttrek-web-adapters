@@ -8,7 +8,7 @@
     "jinja2-tcl": "^0.2.0",
     "tjson": "^1.0.30",
     "ksuid-tcl": "^1.0.5",
-    "tpersist": "^0.1.11",
+    "tpersist": "^0.1.12",
     "ttrek-web-core": "^0.2.0",
     "ttrek-web-widgets": "^0.1.1"
   },

@@ -26,6 +26,18 @@ test templates-1 {each interpreter renders with its own template dictionary} -bo
     } finally {interp delete $first; interp delete $second}
 } -result {{200 text/html one} {200 text/html two}}
 
+test persist-fulltext {handlers can build the same search nodes as parsed expressions} -setup {
+    set child [interp create -safe]
+    ::ttrek::web::adapters::install $child {}
+} -body {
+    $child eval {
+        set field [persist db_col search -table p]
+        set query [persist db_param q]
+        list [expr {[persist db_match $field $query] eq [persist db_expr {p.search MATCH :q}]}] \
+            [expr {[persist db_match_score $field $query] eq [persist db_expr {MATCH_SCORE(p.search, :q)}]}]
+    }
+} -cleanup {interp delete $child} -result {1 1}
+
 test widget-discovery {a mounted package's own metadata supplies the public names and access} -setup {
     package require ttrek-web-core 0.2.0
     set fixture [::tcltest::makeDirectory widget-metadata]
