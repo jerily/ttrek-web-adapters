@@ -7,11 +7,6 @@ namespace eval ::ttrek::web::adapters {
     unset module
 }
 
-proc ::ttrek::web::adapters::docs_dir {} {
-    variable root
-    return [file join $root docs]
-}
-
 # Bind trusted command prefixes as Tcl lists, including any fixed arguments.
 proc ::ttrek::web::adapters::install_aliases {child bindings} {
     dict for {name prefix} $bindings {
