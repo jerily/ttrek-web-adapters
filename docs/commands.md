@@ -75,6 +75,15 @@ set result [persist db_execute $query -params [dict create seller [dict get $use
 set rows [dict get $result rows]
 ```
 
+**Full-text search.** Use `search MATCH :q` to find rows containing any indexed word in the query. Here `search` is a virtual full-text field declared on `listings` with its integer document ID and source columns. `MATCH_SCORE(search, :q)` returns relevance for the same query. Sort it descending to show the strongest matches first.
+
+```tcl
+set query [persist db_select listings -expr {public_id, title, MATCH_SCORE(search, :q) AS score}]
+set query [persist db_where $query -expr {search MATCH :q}]
+set query [persist db_order_by $query -expr {score DESC, public_id ASC}]
+set result [persist db_execute $query -params [dict create q {linen jacket}]]
+```
+
 For a creator-only cart, list `cart_items` in `memberWriteProtectedTables`. For upserts and counters, declare a unique index with `"scope":"member"` on the non-null app columns `buyer_id` and `product_id`. Pass those columns as the conflict target or counter keys. Bind the buyer from the authenticated user. The host adds its hidden key internally. With a non-null integer `quantity` column, a signed-in add-to-cart POST can increment the quantity for the selected product.
 
 ```tcl
