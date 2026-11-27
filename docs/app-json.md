@@ -8,7 +8,7 @@ All five fields are required. A static app can use an empty array for each list 
 
 | Field | What to declare |
 | --- | --- |
-| `format` | The literal string `"ttrek-web-api/1"`. |
+| `format` | The literal string `"ttrek-web-app/1"`. |
 | `mounts` | Trusted packages and their URL prefixes. Discover the available packages and required companions with `preview_capabilities`. Declare each companion explicitly. |
 | `routerMiddleware` | An empty array. Trusted mounts install their own middleware. |
 | `memberWriteProtectedTables` | List every table from `sql/*.json` whose rows only their creator may change. Each name appears once. Use `[]` only when there are no creator-only tables. The app must also enforce its own write rules on every table. |
@@ -20,7 +20,7 @@ A shop can expose its catalog publicly, let signed-in shoppers update their own 
 
 ```json
 {
-  "format": "ttrek-web-api/1",
+  "format": "ttrek-web-app/1",
   "mounts": [{"package": "ttrek-web-user", "prefix": "/account"}],
   "routerMiddleware": [],
   "memberWriteProtectedTables": ["cart_items"],
