@@ -1,5 +1,5 @@
 package require tcltest
-package require ttrek-web-adapters 0.1.4
+package require ttrek-web-adapters 0.1.5
 namespace import ::tcltest::test
 
 test phases-1 {definitions and requests get their respective commands} -setup {
@@ -64,6 +64,59 @@ test widget-discovery {a mounted package's own metadata supplies the public name
         [catch {::ttrek::web::adapters::widget_catalog {} $mounts} message] $message [info commands ::garden::beds]
 } -cleanup {::tcltest::removeDirectory $fixture} \
     -result {garden/beds {{} {{S garden/beds}}} 0 1 {untrusted mount package: garden-store} {}}
+
+
+namespace eval ::nursery_fixture {}
+
+# Select a host-bound nursery by instance and enforce the owner supplied at bind time.
+proc ::nursery_fixture::nursery {prefix owner services instance} {
+    if {$owner eq {}} {error "Sign in"}
+    if {![dict exists $services $instance]} {error "Unknown nursery"}
+    return [{*}[dict get $services $instance] $owner]
+}
+
+test bind-instances {only trusted mounted instances with services reach a safe child and singletons keep their original arguments} -setup {
+    package require ttrek-web-core 0.2.2
+    set fixture [::tcltest::makeDirectory nursery-bindings]
+    foreach {package name target binding} {
+        nursery-store nursery ::nursery_fixture::nursery {,"safeInterpBinding":"instances"}
+        nursery-counter counter ::list {}
+    } {
+        set location [file join $fixture $package]
+        file mkdir $location
+        ::tcltest::makeFile [string map [list PACKAGE $package COMMAND $name TARGET $target BINDING $binding] {{
+            "format":"ttrek-web-app/1", "package":"PACKAGE", "summary":"Test provider.",
+            "mount":{"command":"::nursery_fixture::mount","prefix":{"option":"-prefix","default":"/nursery","allowRoot":false},
+                     "docs":"readme.md","safeInterpCommand":"COMMAND","safeInterpTarget":"TARGET"BINDING},
+            "inputs":{}, "router":{"engine":"tpathexp","strict":true}, "routerMiddleware":[], "routes":[]
+        }}] app.json $location
+        ::ttrek::web::core::register $package $location
+        package provide ${package}::handler 1.0
+    }
+    set child [interp create -safe]
+    ::ttrek::web::adapters::install $child {}
+} -body {
+    set catalog {nursery-store true nursery-counter true}
+    set mounts {nursery-store /beds nursery-store@orchard /trees nursery-store@empty /empty nursery-counter /count}
+    set services {nursery-store {::list north} nursery-store@orchard {::list south} nursery-store@hidden {::list secret}
+                  nursery-counter {::list wrong}}
+    set commands {}
+    ::ttrek::web::adapters::bind commands $catalog $mounts nursery-counter fixed
+    ::ttrek::web::adapters::bind_instances commands $catalog $mounts $services {garden member}
+    ::ttrek::web::adapters::bind_request $child ::list $commands
+    set result [$child eval {
+        list [nursery default] [nursery orchard] [catch {nursery hidden}] [catch {nursery empty}] \
+            [catch {nursery nursery-counter}] [counter rows]
+    }]
+    set commands {}
+    ::ttrek::web::adapters::bind_instances commands $catalog $mounts $services {}
+    ::ttrek::web::adapters::bind_request $child ::list $commands
+    lappend result [$child eval {catch {nursery orchard} message; set message}]
+    lappend result [catch {::ttrek::web::adapters::bind_instances commands {} $mounts $services owner} message] $message
+} -cleanup {
+    interp delete $child
+    ::tcltest::removeDirectory $fixture
+} -result {{north {garden member}} {south {garden member}} 1 1 1 {/count fixed rows} {Sign in} 1 {untrusted mount package: nursery-store}}
 
 set failures $::tcltest::numTests(Failed)
 ::tcltest::cleanupTests

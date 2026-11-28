@@ -1,16 +1,50 @@
-# Only the host supplies command prefixes. The project selects the mount location.
+package require ttrek-web-core 0.2.2
+
+# Bind a trusted package's safe command using its declared mount or instance convention.
 proc ::ttrek::web::adapters::bind {commandsVar catalog mounts package args} {
     upvar 1 $commandsVar commands
-    if {![dict exists $mounts $package]} {return}
+    set providers [dict filter $mounts key $package "$package@*"]
+    if {![dict size $providers]} {return}
     if {![dict exists $catalog $package]} {error "untrusted mount package: $package"}
-    package require ttrek-web-core 0.2.0
     set spec [dict get [::ttrek::web::core::manifest $package] mount]
     if {![dict exists $spec safeInterpCommand]} {return}
     set name [dict get $spec safeInterpCommand]
     package require ${package}::handler 1.0
     set target [dict get $spec safeInterpTarget]
     if {[namespace which -command $target] eq {}} {error "missing handler target: $target"}
-    dict set commands $name [list $target [dict get $mounts $package] {*}$args]
+    set prefix [dict getdef $providers $package {}]
+    if {[dict getdef $spec safeInterpBinding mount] eq "instances"} {
+        set services [lindex $args end]
+        set instances {}
+        foreach key [dict keys $providers] {
+            if {![dict exists $services $key]} {continue}
+            set id [lindex [split $key @] 1]
+            if {$id eq {}} {set id default}
+            dict set instances $id [dict get $services $key]
+        }
+        if {![dict size $instances]} {return}
+        set args [lreplace $args end end $instances]
+    }
+    dict set commands $name [list $target $prefix {*}$args]
+}
+
+# Bind every package represented by the host's per-instance services.
+proc ::ttrek::web::adapters::bind_instances {commandsVar catalog mounts services args} {
+    upvar 1 $commandsVar commands
+    set packages {}
+    foreach key [dict keys $services] {dict set packages [lindex [split $key @] 0] 1}
+    foreach package [dict keys $packages] {
+        if {![dict exists $catalog $package]} {error "untrusted mount package: $package"}
+        set spec [dict get [::ttrek::web::core::manifest $package] mount]
+        if {[dict getdef $spec safeInterpBinding mount] eq "instances"} {
+            bind commands $catalog $mounts $package {*}$args $services
+        }
+    }
+}
+
+# Provide an empty data source when the generator checks a mounted service.
+proc ::ttrek::web::adapters::sample_service {args} {
+    return {}
 }
 
 # Use the same signatures, argument checks and URL construction as hosted requests.
@@ -23,6 +57,16 @@ proc ::ttrek::web::adapters::samples {catalog mounts method user {permission {}}
     bind commands $catalog $mounts ttrek-web-user [dict create google_login [list expr true] permissions [list $permission] membership $writer]
     set allowed [expr {$method eq "POST" && [dict exists $user id]}]
     bind commands $catalog $mounts ttrek-web-payments [list expr true] $allowed ::ttrek::web::adapters::sample_payment
+    set services {}
+    foreach key [dict keys $mounts] {
+        set package [lindex [split $key @] 0]
+        if {![dict exists $catalog $package]} {error "untrusted mount package: $package"}
+        set spec [dict get [::ttrek::web::core::manifest $package] mount]
+        if {[dict getdef $spec safeInterpBinding mount] eq "instances"} {
+            dict set services $key ::ttrek::web::adapters::sample_service
+        }
+    }
+    bind_instances commands $catalog $mounts $services [dict getdef $user id {}]
     set elements [widget_catalog $catalog $mounts]
     if {[dict size $elements]} {
         dict set commands widget [list ::ttrek::web::adapters::widget_command $elements]
@@ -31,14 +75,17 @@ proc ::ttrek::web::adapters::samples {catalog mounts method user {permission {}}
     return $commands
 }
 
+# Read widget declarations for the trusted providers and their named instances.
 proc ::ttrek::web::adapters::widget_catalog {catalog mounts} {
-    foreach package [dict keys $mounts] {
+    foreach provider [dict keys $mounts] {
+        set package [lindex [split $provider @] 0]
         if {![dict exists $catalog $package]} {error "untrusted mount package: $package"}
     }
-    package require ttrek-web-widgets 0.1.1
+    package require ttrek-web-widgets 0.1.2
     ::ttrek::web::widgets::catalog [dict keys $mounts]
 }
 
+# Collect a safe handler's selections from the mounted widget catalog.
 proc ::ttrek::web::adapters::widget_command {elements operation args} {
     if {$operation ne "collect"} {error "unknown widget operation: $operation"}
     ::ttrek::web::widgets::collect $elements {*}$args
@@ -59,11 +106,13 @@ proc ::ttrek::web::adapters::sample_widgets {elements user permission plan} {
     dict create widget_order [list L $order] widget_fragments [list M $fragments]
 }
 
+# Check that a sample membership change names a configured group.
 proc ::ttrek::web::adapters::sample_membership {groups operation group uid} {
     if {![dict exists $groups $group]} {return -code error -errorcode {TTREK DATA 404} "Unknown group."}
     return {}
 }
 
+# Supply checkout results while validating generated handlers.
 proc ::ttrek::web::adapters::sample_payment {operation args} {
     if {$operation eq "order_checkout"} {return [dict create id checkout_000000000000000000000000000]}
     if {$operation eq "close_checkout"} {return canceled}

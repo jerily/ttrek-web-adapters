@@ -27,3 +27,6 @@ The generator uses `::ttrek::web::adapters::install_clock` and `::ttrek::web::ad
 Each package declares its safe command in the `mount` object of its `app.json`. For example, `ttrek-web-user` maps `accounts` to `::ttrek::web::user::safe_interp_accounts`, and `ttrek-web-payments` maps `payments` to `::ttrek::web::payments::safe_interp_payments`. The host and generator bind these commands for trusted, active mounts.
 
 A mounted package can also declare a `widgets` object in its manifest. The host and validator derive the available `widget collect` names from those exports. A generated handler returns `render name fields -widgets $plan` to compose a page from authorized provider fragments. [Handler command reference](https://github.com/jerily/ttrek.ai/blob/main/docs/commands.md)
+
+
+A package with multiple mounted services can declare `"safeInterpBinding": "instances"` alongside its safe command and target. The host passes `bind_instances` its trusted catalog, mount prefixes, service command prefixes, and any request context arguments. Each provider key is a package name for the default mount or `package@id` for a named mount. Each safe target receives the default prefix, context arguments, and only that package's services, keyed by instance ID. Packages that omit the binding property keep their existing singleton command signature.
