@@ -1,7 +1,7 @@
 package require Tcl 9.1
 namespace eval ::ttrek::web::adapters {
     variable root [file dirname [file dirname [file normalize [info script]]]]
-    foreach module {clock response persist inspect mounts} {
+    foreach module {clock response persist inspect mounts aws} {
         source [file join $root library $module.tcl]
     }
     unset module
@@ -47,4 +47,4 @@ proc ::ttrek::web::adapters::bind_request {child persistBroker mountBindings} {
     install_aliases $child $bindings
 }
 
-package provide ttrek-web-adapters 0.1.5
+package provide ttrek-web-adapters 0.1.6
