@@ -1,5 +1,5 @@
 package require tcltest
-package require ttrek-web-adapters 0.1.5
+package require ttrek-web-adapters 0.1.6
 namespace import ::tcltest::test
 
 test phases-1 {definitions and requests get their respective commands} -setup {
@@ -117,6 +117,48 @@ test bind-instances {only trusted mounted instances with services reach a safe c
     interp delete $child
     ::tcltest::removeDirectory $fixture
 } -result {{north {garden member}} {south {garden member}} 1 1 1 {/count fixed rows} {Sign in} 1 {untrusted mount package: nursery-store}}
+
+# Record a trusted service's exact arguments without sending anything externally.
+proc aws_fixture {owner args} {
+    lappend ::aws_calls [list $owner {*}$args]
+}
+
+test aws-capabilities {two safe apps have disjoint clients, destinations, senders and tasks} -setup {
+    set saved [array get ::env AWS_LAMBDA_RUNTIME_API]
+    unset -nocomplain ::env(AWS_LAMBDA_RUNTIME_API)
+    set aws_calls {}
+    foreach app {alpha beta} {
+        set awsChild($app) [interp create -safe]
+        ::ttrek::web::adapters::install $awsChild($app) {}
+        set client [list aws_fixture $app]
+        set services [dict create lambda [dict create tasks [dict create resize [list apply {{args ctx} {
+            aws_fixture patch $args
+            return {BOOL 1}
+        }}]]] sqs [dict create client $client queue_url queue-$app] ses [dict create client $client \
+            from $app@example.org recipients [list member-$app@example.org]]]
+        set commands {}
+        ::ttrek::web::adapters::bind_aws commands $services {aws_lambda:resize aws_sqs aws_ses}
+        ::ttrek::web::adapters::bind_request $awsChild($app) list $commands
+    }
+} -body {
+    foreach app {alpha beta} {
+        $awsChild($app) eval [list aws_sqs queue_message "hello $app"]
+        $awsChild($app) eval [list aws_ses send_email member-$app@example.org Welcome "hello $app"]
+    }
+    set denied [$awsChild(alpha) eval {
+        list [catch {aws_sqs queue_message queue-beta body}] [catch {aws_sqs delete_message x}] \
+            [catch {aws_ses send_email member-beta@example.org hi text}] \
+            [catch {aws_ses send_email member-alpha@example.org hi text -from beta@example.org}] \
+            [catch {aws_ses send_email member-alpha@example.org "hi\nBcc: other" text}] \
+            [catch {aws_lambda invoke_self arbitrary:LIVE}] [catch {aws_lambda invoke_self hidden}]
+    }]
+    $awsChild(alpha) eval {aws_lambda invoke_self resize {id {S photo}}}
+    update
+    list $denied $aws_calls
+} -cleanup {
+    foreach app {alpha beta} {interp delete $awsChild($app)}
+    array set ::env $saved
+} -result {{1 1 1 1 1 1 1} {{alpha send_message queue-alpha {hello alpha}} {alpha send_email {from alpha@example.org to member-alpha@example.org subject Welcome text {hello alpha}}} {beta send_message queue-beta {hello beta}} {beta send_email {from beta@example.org to member-beta@example.org subject Welcome text {hello beta}}} {patch {id {S photo}}}}}
 
 set failures $::tcltest::numTests(Failed)
 ::tcltest::cleanupTests
