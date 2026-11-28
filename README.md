@@ -3,7 +3,7 @@
 This private Tcl 9.1 package supplies the commands available to generated web handlers. The trusted interpreter loads the package. Each invocation starts with a fresh safe child.
 
 ```tcl
-package require ttrek-web-adapters 0.1.4
+package require ttrek-web-adapters 1.0.0
 set child [interp create -safe]
 try {
     ::ttrek::web::adapters::install $child $templates
@@ -31,14 +31,14 @@ A mounted package can also declare a `widgets` object in its manifest. The host 
 
 A package with multiple mounted services can declare `"safeInterpBinding": "instances"` alongside its safe command and target. The host passes `bind_instances` its trusted catalog, mount prefixes, service command prefixes, and any request context arguments. Each provider key is a package name for the default mount or `package@id` for a named mount. Each safe target receives the default prefix, context arguments, and only that package's services, keyed by instance ID. Packages that omit the binding property keep their existing singleton command signature.
 
-### AWS commands in a safe handler
+### The `aws` command in a safe handler
 
-A trusted host calls `bind_aws commands $services $capabilities` for the authorized request. Service clients and destinations belong to the host. Bind each command only on routes allowed to perform the operation.
+A trusted host calls `bind_aws commands $services $capabilities` for the authorized request. The safe handler receives one `aws` command when at least one subcommand is granted. Each route grant enables only the matching subcommand. The host supplies the service clients and destinations.
 
 | Safe command | Route capability | Trusted service configuration |
 | --- | --- | --- |
-| `aws_lambda invoke_self TASK ?typedArgumentDict?` | `aws_lambda:TASK` | `lambda tasks` maps approved task names to Tcl command prefixes. Optional `context` and `options` are host-owned. |
-| `aws_sqs queue_message BODY` | `aws_sqs` | `sqs client` is an SDK client and `sqs queue_url` is the app's queue. |
-| `aws_ses send_email TO SUBJECT TEXT` | `aws_ses` | `ses client`, `ses from` and an exact `ses recipients` list fix the sender and allowed recipients. |
+| `aws invoke_lambda TASK ?typedArgumentDict?` | `aws_lambda:TASK` | `lambda tasks` maps approved task names to Tcl command prefixes. Optional `context` and `options` are host-owned. |
+| `aws queue_message BODY` | `aws_sqs` | `sqs client` is an SDK client and `sqs queue_url` is the app's queue. |
+| `aws send_email TO SUBJECT TEXT` | `aws_ses` | `ses client`, `ses from` and an exact `ses recipients` list fix the sender and allowed recipients. |
 
 For member mail, resolve the approved mailbox from the authenticated account in trusted code. Self-invocation is asynchronous. Queue bodies and email text accept up to 64 KiB of UTF-8.

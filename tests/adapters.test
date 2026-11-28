@@ -1,5 +1,5 @@
 package require tcltest
-package require ttrek-web-adapters 0.1.6
+package require ttrek-web-adapters 1.0.0
 namespace import ::tcltest::test
 
 test phases-1 {definitions and requests get their respective commands} -setup {
@@ -142,23 +142,48 @@ test aws-capabilities {two safe apps have disjoint clients, destinations, sender
     }
 } -body {
     foreach app {alpha beta} {
-        $awsChild($app) eval [list aws_sqs queue_message "hello $app"]
-        $awsChild($app) eval [list aws_ses send_email member-$app@example.org Welcome "hello $app"]
+        $awsChild($app) eval [list aws queue_message "hello $app"]
+        $awsChild($app) eval [list aws send_email member-$app@example.org Welcome "hello $app"]
     }
     set denied [$awsChild(alpha) eval {
-        list [catch {aws_sqs queue_message queue-beta body}] [catch {aws_sqs delete_message x}] \
-            [catch {aws_ses send_email member-beta@example.org hi text}] \
-            [catch {aws_ses send_email member-alpha@example.org hi text -from beta@example.org}] \
-            [catch {aws_ses send_email member-alpha@example.org "hi\nBcc: other" text}] \
-            [catch {aws_lambda invoke_self arbitrary:LIVE}] [catch {aws_lambda invoke_self hidden}]
+        list [catch {aws queue_message queue-beta body}] [catch {aws delete_message x}] \
+            [catch {aws send_email member-beta@example.org hi text}] \
+            [catch {aws send_email member-alpha@example.org hi text -from beta@example.org}] \
+            [catch {aws send_email member-alpha@example.org "hi\nBcc: other" text}] \
+            [catch {aws invoke_lambda arbitrary:LIVE}] [catch {aws invoke_lambda hidden}]
     }]
-    $awsChild(alpha) eval {aws_lambda invoke_self resize {id {S photo}}}
+    $awsChild(alpha) eval {aws invoke_lambda resize {id {S photo}}}
     update
     list $denied $aws_calls
 } -cleanup {
     foreach app {alpha beta} {interp delete $awsChild($app)}
     array set ::env $saved
 } -result {{1 1 1 1 1 1 1} {{alpha send_message queue-alpha {hello alpha}} {alpha send_email {from alpha@example.org to member-alpha@example.org subject Welcome text {hello alpha}}} {beta send_message queue-beta {hello beta}} {beta send_email {from beta@example.org to member-beta@example.org subject Welcome text {hello beta}}} {patch {id {S photo}}}}}
+
+test aws-queue-grant {a queue-only route gets exactly one AWS subcommand} -setup {
+    set child [interp create -safe]
+    ::ttrek::web::adapters::install $child {}
+    set aws_calls {}
+    set services [dict create sqs {client {aws_fixture shop} queue_url shop-queue} \
+        ses {client {aws_fixture mail} from shop@example.org recipients member@example.org} \
+        lambda {tasks {resize ::list}}]
+    set commands {}
+    ::ttrek::web::adapters::bind_aws commands $services {aws_sqs}
+    ::ttrek::web::adapters::bind_request $child list $commands
+} -body {
+    set result [$child eval {
+        aws queue_message {image ready}
+        list [info commands aws] [info commands aws_*] \
+            [catch {aws send_email member@example.org Hello body}] \
+            [catch {aws invoke_lambda resize}] [catch {aws queue {image ready}}]
+    }]
+    ::ttrek::web::adapters::bind_aws commands $services {}
+    lappend result [dict exists $commands aws]
+    ::ttrek::web::adapters::bind_aws commands {} {aws_sqs aws_ses aws_lambda:resize}
+    lappend result [dict exists $commands aws] $aws_calls
+} -cleanup {
+    interp delete $child
+} -result {aws {} 1 1 1 0 0 {{shop send_message shop-queue {image ready}}}}
 
 set failures $::tcltest::numTests(Failed)
 ::tcltest::cleanupTests
