@@ -63,7 +63,11 @@ proc ::ttrek::web::adapters::samples {catalog mounts method user {permission {}}
         if {![dict exists $catalog $package]} {error "untrusted mount package: $package"}
         set spec [dict get [::ttrek::web::core::manifest $package] mount]
         if {[dict getdef $spec safeInterpBinding mount] eq "instances"} {
-            dict set services $key ::ttrek::web::adapters::sample_service
+            set service ::ttrek::web::adapters::sample_service
+            package require ${package}::handler 1.0
+            set sample [dict get $spec safeInterpTarget]_sample
+            if {[namespace which -command $sample] ne {}} {set service [list $sample [dict get $mounts $key] $allowed]}
+            dict set services $key $service
         }
     }
     bind_instances commands $catalog $mounts $services [dict getdef $user id {}]
