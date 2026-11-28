@@ -1,10 +1,32 @@
 package require Tcl 9.1
 namespace eval ::ttrek::web::adapters {
     variable root [file dirname [file dirname [file normalize [info script]]]]
-    foreach module {clock response persist inspect mounts aws} {
+    foreach module {clock response persist inspect mounts} {
         source [file join $root library $module.tcl]
     }
     unset module
+}
+
+# Collect provider completions for one request and run them after its transaction closes.
+proc ::ttrek::web::adapters::with_request {script} {
+    variable completions
+    if {[info exists completions]} {return [uplevel 1 $script]}
+    set completions {}
+    try {uplevel 1 $script} finally {
+        set pending $completions
+        unset completions
+        foreach command $pending {
+            if {[catch {{*}$command}]} {puts stderr "Could not finalize a package operation."}
+        }
+    }
+}
+
+# Defer a provider operation when the caller owns a request transaction.
+proc ::ttrek::web::adapters::after_request {command} {
+    variable completions
+    if {![info exists completions]} {return 0}
+    lappend completions $command
+    return 1
 }
 
 # Bind trusted command prefixes as Tcl lists, including any fixed arguments.
