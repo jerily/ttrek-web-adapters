@@ -1,4 +1,12 @@
-package require ttrek-web-core 0.2.2
+package require ttrek-web-core 0.2.4
+
+# Add safe commands backed by the account mount for this HTTP request.
+proc ::ttrek::web::adapters::bind_http {commandsVar auth request context} {
+    upvar 1 $commandsVar commands
+    if {$auth ne {}} {
+        dict set commands csrf [list ::ttrek::web::core::csrf_command [list ::ttrek::web::user::csrf $auth] $request $context]
+    }
+}
 
 # Bind a trusted package's safe command using its declared mount or instance convention.
 proc ::ttrek::web::adapters::bind {commandsVar catalog mounts package args} {
@@ -55,6 +63,9 @@ proc ::ttrek::web::adapters::samples {catalog mounts method user {permission {}}
         set writer [list ::ttrek::web::adapters::sample_membership $groups]
     }
     bind commands $catalog $mounts ttrek-web-user [dict create google_login [list expr true] permissions [list $permission] membership $writer]
+    if {[dict exists $mounts ttrek-web-user]} {
+        dict set commands csrf [list ::ttrek::web::core::csrf_command [list ::ttrek::web::adapters::sample_csrf $user] {} {}]
+    }
     set allowed [expr {$method eq "POST" && [dict exists $user id]}]
     bind commands $catalog $mounts ttrek-web-payments [list expr true] $allowed ::ttrek::web::adapters::sample_payment
     set services {}
@@ -108,6 +119,13 @@ proc ::ttrek::web::adapters::sample_widgets {elements user permission plan} {
         dict set fragments $key {S {}}
     }
     dict create widget_order [list L $order] widget_fragments [list M $fragments]
+}
+
+# Disposable validation sessions have no account store or signing keys.
+proc ::ttrek::web::adapters::sample_csrf {user operation request context submitted} {
+    set token [expr {[dict exists $user id] ? "sample-csrf" : ""}]
+    if {$operation eq "issue"} {return $token}
+    expr {$token ne "" && $submitted eq $token}
 }
 
 # Check that a sample membership change names a configured group.

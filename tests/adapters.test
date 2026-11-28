@@ -1,5 +1,5 @@
 package require tcltest
-package require ttrek-web-adapters 0.1.6
+package require ttrek-web-adapters 0.1.7
 namespace import ::tcltest::test
 
 test phases-1 {definitions and requests get their respective commands} -setup {
@@ -15,6 +15,16 @@ test phases-1 {definitions and requests get their respective commands} -setup {
         list [info commands public_id] [persist db_dialect] [accounts {one argument}] [info commands payments]
     }]
 } -cleanup {interp delete $child} -result {{{} {} {} {}} 1 {public_id {db db_dialect} {{provider with spaces} {one argument}} {}}}
+
+test http-bindings {only account-backed HTTP requests acquire the core CSRF command} -body {
+    set request {method POST path /settings}
+    set context {addr 127.0.0.1}
+    set bindings {other command}
+    ::ttrek::web::adapters::bind_http bindings {} $request $context
+    set public $bindings
+    ::ttrek::web::adapters::bind_http bindings {account mount} $request $context
+    list $public [dict get $bindings other] [dict get $bindings csrf]
+} -result {{other command} command {::ttrek::web::core::csrf_command {::ttrek::web::user::csrf {account mount}} {method POST path /settings} {addr 127.0.0.1}}}
 
 test templates-1 {each interpreter renders with its own template dictionary} -body {
     set first [interp create -safe]

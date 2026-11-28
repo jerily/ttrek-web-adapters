@@ -3,7 +3,7 @@
 This private Tcl 9.1 package supplies the commands available to generated web handlers. The trusted interpreter loads the package. Each invocation starts with a fresh safe child.
 
 ```tcl
-package require ttrek-web-adapters 0.1.6
+package require ttrek-web-adapters 0.1.7
 set child [interp create -safe]
 try {
     ::ttrek::web::adapters::install $child $templates
@@ -21,6 +21,8 @@ try {
 ```
 
 `templates` maps app template paths to their contents. `persistBroker` is a trusted command prefix that receives a database operation and its arguments. `mountBindings` maps available handler commands to trusted command prefixes. The host supplies the authenticated request, transaction, mount catalog, process isolation and deadlines. A validator can load and check procedures using the first phase alone.
+
+For HTTP handlers, call `::ttrek::web::adapters::bind_http mountBindings $auth $request $context` before `bind_request`. With an account mount, it registers the core `csrf issue` and `csrf verify $token` commands against that session. Pass an empty `auth` for an app without accounts. The generator gets its disposable CSRF provider from `::ttrek::web::adapters::samples`.
 
 The generator uses `::ttrek::web::adapters::install_clock` and `::ttrek::web::adapters::install_aliases` on its own safe child.
 
