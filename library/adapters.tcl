@@ -61,7 +61,10 @@ proc ::ttrek::web::adapters::install {child templates} {
 }
 
 # The worker enables these operations after checking the loaded procedures.
-proc ::ttrek::web::adapters::bind_request {child persistBroker mountBindings} {
+proc ::ttrek::web::adapters::bind_request {child persistBroker mountBindings {request {}} {user {}}} {
+    set packages [dict getdef $mountBindings -route-packages {}]
+    dict unset mountBindings -route-packages
+    bind_route_packages $child mountBindings $packages $request $user
     set bindings [dict create ::public_id ::ttrek::web::adapters::public_id]
     foreach name [broker_operations] {
         dict set bindings ::persist::$name [list {*}$persistBroker $name]
@@ -70,4 +73,4 @@ proc ::ttrek::web::adapters::bind_request {child persistBroker mountBindings} {
     install_aliases $child $bindings
 }
 
-package provide ttrek-web-adapters 0.1.9
+package provide ttrek-web-adapters 0.1.10

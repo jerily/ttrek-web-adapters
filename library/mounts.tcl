@@ -1,4 +1,4 @@
-package require ttrek-web-core 0.2.5
+package require ttrek-web-core 0.2.6
 
 # Add safe commands backed by the account mount for this HTTP request.
 proc ::ttrek::web::adapters::bind_http {commandsVar auth request context} {
@@ -14,14 +14,14 @@ proc ::ttrek::web::adapters::bind {commandsVar catalog mounts package args} {
     set providers [dict filter $mounts key $package "$package@*"]
     if {![dict size $providers]} {return}
     if {![dict exists $catalog $package]} {error "untrusted mount package: $package"}
-    set spec [dict get [::ttrek::web::core::manifest $package] mount]
-    if {![dict exists $spec safeInterpCommand]} {return}
-    set name [dict get $spec safeInterpCommand]
+    set spec [::ttrek::web::core::manifest $package]
+    if {![dict exists $spec safeInterp command]} {return}
+    set name [dict get $spec safeInterp command]
     package require ${package}::handler 1.0
-    set target [dict get $spec safeInterpTarget]
+    set target [dict get $spec safeInterp target]
     if {[namespace which -command $target] eq {}} {error "missing handler target: $target"}
     set prefix [dict getdef $providers $package {}]
-    if {[dict getdef $spec safeInterpBinding mount] eq "instances"} {
+    if {[dict getdef $spec safeInterp binding mount] eq "instances"} {
         set services [lindex $args end]
         set instances {}
         foreach key [dict keys $providers] {
@@ -43,8 +43,8 @@ proc ::ttrek::web::adapters::bind_instances {commandsVar catalog mounts services
     foreach key [dict keys $services] {dict set packages [lindex [split $key @] 0] 1}
     foreach package [dict keys $packages] {
         if {![dict exists $catalog $package]} {error "untrusted mount package: $package"}
-        set spec [dict get [::ttrek::web::core::manifest $package] mount]
-        if {[dict getdef $spec safeInterpBinding mount] eq "instances"} {
+        set spec [::ttrek::web::core::manifest $package]
+        if {[dict getdef $spec safeInterp binding mount] eq "instances"} {
             bind commands $catalog $mounts $package {*}$args $services
         }
     }
@@ -73,16 +73,17 @@ proc ::ttrek::web::adapters::samples {catalog mounts method user {permission {}}
     foreach key [dict keys $mounts] {
         set package [lindex [split $key @] 0]
         if {![dict exists $catalog $package]} {error "untrusted mount package: $package"}
-        set spec [dict get [::ttrek::web::core::manifest $package] mount]
-        if {[dict getdef $spec safeInterpBinding mount] eq "instances"} {
+        set spec [::ttrek::web::core::manifest $package]
+        if {[dict getdef $spec safeInterp binding mount] eq "instances"} {
             set service ::ttrek::web::adapters::sample_service
             package require ${package}::handler 1.0
-            set sample [dict get $spec safeInterpTarget]_sample
+            set sample [dict get $spec safeInterp target]_sample
             if {[namespace which -command $sample] ne {}} {set service [list $sample [dict get $mounts $key] $allowed]}
             dict set services $key $service
         }
     }
     bind_instances commands $catalog $mounts $services [dict getdef $user id {}]
+    route_packages commands $mounts
     set elements [widget_catalog $catalog $mounts]
     if {[dict size $elements]} {
         dict set commands widget [list ::ttrek::web::adapters::widget_command $elements]
@@ -142,4 +143,59 @@ proc ::ttrek::web::adapters::sample_payment {operation args} {
     if {$operation eq "order_checkout"} {return [dict create id checkout_000000000000000000000000000]}
     if {$operation eq "close_checkout"} {return canceled}
     return unbound
+}
+
+# Team and tracker store their data through the app's request transaction.
+proc ::ttrek::web::adapters::route_packages {commandsVar mounts} {
+    upvar 1 $commandsVar commands
+    foreach package {ttrek-web-team ttrek-web-ticket-tracker} {
+        if {[dict exists $mounts $package]} {dict set commands -route-packages $package [dict get $mounts $package]}
+    }
+}
+
+# Evaluate a list constructed by trusted code in the restricted route interpreter.
+proc ::ttrek::web::adapters::route_service {child procedure request user operation args} {
+    interp eval $child [list $procedure $request $user $operation {*}$args]
+}
+
+proc ::ttrek::web::adapters::bind_route_packages {child commandsVar packages request user} {
+    upvar 1 $commandsVar commands
+    dict for {package prefix} $packages {
+        switch -- $package {
+            ttrek-web-team {set procedure ::app::team_command}
+            ttrek-web-ticket-tracker {set procedure ::app::ticket_tracker_command}
+            default {error "Unknown safe route package: $package"}
+        }
+        package require ${package}::handler 1.0
+        set spec [::ttrek::web::core::manifest $package]
+        set name [dict get $spec safeInterp command]
+        set services [dict create workspace [list ::ttrek::web::adapters::route_service $child $procedure $request $user]]
+        if {$package eq "ttrek-web-team" && [dict exists $commands $name]} {
+            set invitation [list {*}[dict get $commands $name] invitation]
+            dict set commands invitation $invitation
+            dict set services invitation $invitation
+        }
+        dict set commands $name [list [dict get $spec safeInterp target] $prefix [dict getdef $user id {}] $services]
+    }
+}
+
+# Packages register their manifest-declared target when their handler loads.
+proc ::ttrek::web::adapters::register_safe_interp {package} {
+    variable registered
+    set declaration [dict get [::ttrek::web::core::manifest $package] safeInterp]
+    set name [dict get $declaration command]
+    set target [dict get $declaration target]
+    if {[namespace which -command $target] eq {}} {error "Missing safe interpreter target: $target"}
+    dict set registered $package [list $name $target]
+}
+
+# Return a registered command with context fixed by the current request or callback.
+proc ::ttrek::web::adapters::registered_command {package args} {
+    variable registered
+    package require ${package}::handler 1.0
+    if {![info exists registered] || ![dict exists $registered $package]} {
+        error "Package did not register its safe interpreter command: $package"
+    }
+    lassign [dict get $registered $package] name target
+    return [dict create $name [list $target {*}$args]]
 }
