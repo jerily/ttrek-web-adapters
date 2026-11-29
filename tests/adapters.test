@@ -74,7 +74,7 @@ test persist-fulltext {handlers can build the same search nodes as parsed expres
 } -cleanup {interp delete $child} -result {1 1}
 
 test widget-discovery {a mounted package's own metadata supplies the public names and access} -setup {
-    package require ttrek-web-core 0.2.0
+    package require ttrek-web-core 0.2.6
     set fixture [::tcltest::makeDirectory widget-metadata]
     ::tcltest::makeFile {{
         "format":"ttrek-web-app/1", "package":"garden-store", "summary":"Garden plots.",
@@ -104,25 +104,28 @@ test widget-discovery {a mounted package's own metadata supplies the public name
 namespace eval ::nursery_fixture {}
 
 # Select a host-bound nursery by instance and enforce the owner supplied at bind time.
-proc ::nursery_fixture::nursery {prefix owner services instance} {
+proc ::nursery_fixture::safe_interp_nursery {prefix owner services instance} {
     if {$owner eq {}} {error "Sign in"}
     if {![dict exists $services $instance]} {error "Unknown nursery"}
     return [{*}[dict get $services $instance] $owner]
 }
 
+proc ::nursery_fixture::safe_interp_counter {args} {return $args}
+
 test bind-instances {only trusted mounted instances with services reach a safe child and singletons keep their original arguments} -setup {
-    package require ttrek-web-core 0.2.2
+    package require ttrek-web-core 0.2.6
     set fixture [::tcltest::makeDirectory nursery-bindings]
     foreach {package name target binding} {
-        nursery-store nursery ::nursery_fixture::nursery {,"safeInterpBinding":"instances"}
-        nursery-counter counter ::list {}
+        nursery-store nursery ::nursery_fixture::safe_interp_nursery {,"binding":"instances"}
+        nursery-counter counter ::nursery_fixture::safe_interp_counter {}
     } {
         set location [file join $fixture $package]
         file mkdir $location
         ::tcltest::makeFile [string map [list PACKAGE $package COMMAND $name TARGET $target BINDING $binding] {{
             "format":"ttrek-web-app/1", "package":"PACKAGE", "summary":"Test provider.",
             "mount":{"command":"::nursery_fixture::mount","prefix":{"option":"-prefix","default":"/nursery","allowRoot":false},
-                     "docs":"readme.md","safeInterpCommand":"COMMAND","safeInterpTarget":"TARGET"BINDING},
+                     "docs":"readme.md"},
+            "safeInterp":{"command":"COMMAND","target":"TARGET"BINDING},
             "inputs":{}, "router":{"engine":"tpathexp","strict":true}, "routerMiddleware":[], "routes":[]
         }}] app.json $location
         ::ttrek::web::core::register $package $location
