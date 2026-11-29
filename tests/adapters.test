@@ -49,7 +49,7 @@ test http-bindings {only account-backed HTTP requests acquire the core CSRF comm
     set public $bindings
     ::ttrek::web::adapters::bind_http bindings {account mount} $request $context
     list $public [dict get $bindings other] [dict get $bindings csrf]
-} -result {{other command} command {::ttrek::web::core::csrf_command {::ttrek::web::user::csrf {account mount}} {method POST path /settings} {addr 127.0.0.1}}}
+} -result {{other command} command {::ttrek::web::core::safe_interp_csrf {::ttrek::web::user::csrf {account mount}} {method POST path /settings} {addr 127.0.0.1}}}
 
 test templates-1 {each interpreter renders with its own template dictionary} -body {
     set first [interp create -safe]

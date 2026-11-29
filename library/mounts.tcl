@@ -4,7 +4,7 @@ package require ttrek-web-core 0.2.5
 proc ::ttrek::web::adapters::bind_http {commandsVar auth request context} {
     upvar 1 $commandsVar commands
     if {$auth ne {}} {
-        dict set commands csrf [list ::ttrek::web::core::csrf_command [list ::ttrek::web::user::csrf $auth] $request $context]
+        dict set commands csrf [list ::ttrek::web::core::safe_interp_csrf [list ::ttrek::web::user::csrf $auth] $request $context]
     }
 }
 
@@ -64,7 +64,7 @@ proc ::ttrek::web::adapters::samples {catalog mounts method user {permission {}}
     }
     bind commands $catalog $mounts ttrek-web-user [dict create google_login [list expr true] permissions [list $permission] membership $writer]
     if {[dict exists $mounts ttrek-web-user]} {
-        dict set commands csrf [list ::ttrek::web::core::csrf_command [list ::ttrek::web::adapters::sample_csrf $user] {} {}]
+        dict set commands csrf [list ::ttrek::web::core::safe_interp_csrf [list ::ttrek::web::adapters::sample_csrf $user] {} {}]
     }
     set allowed [expr {$method eq "POST" && [dict exists $user id]}]
     bind commands $catalog $mounts ttrek-web-payments [list expr true] \
