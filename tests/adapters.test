@@ -1,5 +1,5 @@
 package require tcltest
-package require ttrek-web-adapters 0.1.7
+package require ttrek-web-adapters 0.1.8
 namespace import ::tcltest::test
 
 test phases-1 {definitions and requests get their respective commands} -setup {
@@ -15,6 +15,31 @@ test phases-1 {definitions and requests get their respective commands} -setup {
         list [info commands public_id] [persist db_dialect] [accounts {one argument}] [info commands payments]
     }]
 } -cleanup {interp delete $child} -result {{{} {} {} {}} 1 {public_id {db db_dialect} {{provider with spaces} {one argument}} {}}}
+
+test json-conversions {a safe handler can read and round-trip JSON without a mount} -setup {
+    set child [interp create -safe]
+    ::ttrek::web::adapters::install $child {}
+} -body {
+    $child eval {
+        set text {{"values":["café🌷\n",false,0,null,"",[],{}]}}
+        set node [json json_to_typed $text]
+        list [dict get [json json_to_simple $text] values] $node \
+            [expr {[json typed_to_json $node] eq $text}] [info commands ::tjson::*]
+    }
+} -cleanup {interp delete $child} -result [list [list "café🌷\n" 0 0 {} {} {} {}] \
+    [list M [dict create values [list L [list [list S "café🌷\n"] {BOOL 0} {N 0} {N null} {S {}} {L {}} {M {}}]]]] 1 {}]
+
+test json-subcommands {only the three exact unary conversions are exposed} -setup {
+    set child [interp create -safe]
+    ::ttrek::web::adapters::install $child {}
+} -body {
+    $child eval {
+        lmap words {{json parse null} {json json_to_t null} {json json_to_simple} {json typed_to_json {N 1} extra}
+                    {json json_to_typed -maxdepth 64 null}} {
+            catch $words
+        }
+    }
+} -cleanup {interp delete $child} -result {1 1 1 1 1}
 
 test http-bindings {only account-backed HTTP requests acquire the core CSRF command} -body {
     set request {method POST path /settings}

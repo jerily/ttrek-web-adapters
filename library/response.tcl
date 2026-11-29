@@ -15,33 +15,9 @@ proc ::ttrek::web::adapters::public_id {prefix} {
     return "${prefix}_[::ksuid::generate_ksuid]"
 }
 
-# Collect the strict JSONL encoder's UTF-8 output in memory.
-proc ::ttrek::web::adapters::json_sink {operation channel args} {
-    switch -- $operation {
-        initialize {return {initialize finalize watch write}}
-        write {
-            set bytes [lindex $args 0]
-            variable jsonBytes
-            append jsonBytes($channel) $bytes
-            return [string length $bytes]
-        }
-        finalize - watch {return}
-    }
-}
-
 # Encode one bounded tjson node with strict number, size and depth checks.
 proc ::ttrek::web::adapters::encode_json {node} {
-    variable jsonBytes
-    set sink [chan create write ::ttrek::web::adapters::json_sink]
-    set jsonBytes($sink) {}
-    try {
-        fconfigure $sink -translation binary -buffering none
-        ::tjson::jsonl_puts $sink $node
-        return [encoding convertfrom -profile strict utf-8 [string range $jsonBytes($sink) 0 end-1]]
-    } finally {
-        close $sink
-        unset jsonBytes($sink)
-    }
+    ::ttrek::web::core::encode_json $node
 }
 
 # Serialize a typed value as the body of a JSON response.

@@ -51,6 +51,7 @@ proc ::ttrek::web::adapters::install {child templates} {
         ::encode_query ::twebserver::encode_query \
         ::urlencode ::twebserver::encode_uri_component \
         ::decode_uri_component ::ttrek::web::adapters::decode_uri_component \
+        ::json ::ttrek::web::core::json_command \
         ::respond ::ttrek::web::adapters::respond \
         ::respond_json ::ttrek::web::adapters::respond_json \
         ::redirect ::ttrek::web::adapters::redirect \
@@ -69,4 +70,4 @@ proc ::ttrek::web::adapters::bind_request {child persistBroker mountBindings} {
     install_aliases $child $bindings
 }
 
-package provide ttrek-web-adapters 0.1.7
+package provide ttrek-web-adapters 0.1.8
