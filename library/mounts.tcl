@@ -1,4 +1,4 @@
-package require ttrek-web-core 0.2.4
+package require ttrek-web-core 0.2.5
 
 # Add safe commands backed by the account mount for this HTTP request.
 proc ::ttrek::web::adapters::bind_http {commandsVar auth request context} {
