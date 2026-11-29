@@ -67,7 +67,8 @@ proc ::ttrek::web::adapters::samples {catalog mounts method user {permission {}}
         dict set commands csrf [list ::ttrek::web::core::csrf_command [list ::ttrek::web::adapters::sample_csrf $user] {} {}]
     }
     set allowed [expr {$method eq "POST" && [dict exists $user id]}]
-    bind commands $catalog $mounts ttrek-web-payments [list expr true] $allowed ::ttrek::web::adapters::sample_payment
+    bind commands $catalog $mounts ttrek-web-payments [list expr true] \
+        [expr {$writer ne {} ? "catalog_admin" : $allowed}] ::ttrek::web::adapters::sample_payment
     set services {}
     foreach key [dict keys $mounts] {
         set package [lindex [split $key @] 0]
@@ -136,6 +137,7 @@ proc ::ttrek::web::adapters::sample_membership {groups operation group uid} {
 
 # Supply checkout results while validating generated handlers.
 proc ::ttrek::web::adapters::sample_payment {operation args} {
+    if {$operation eq "create_offer"} {return [dict create product_id prod_sample price_id price_sample lookup_key [lindex $args 0]]}
     if {$operation eq "order_checkout"} {return [dict create id checkout_000000000000000000000000000]}
     if {$operation eq "close_checkout"} {return canceled}
     return unbound
