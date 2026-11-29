@@ -51,7 +51,7 @@ proc ::ttrek::web::adapters::install {child templates} {
         ::encode_query ::twebserver::encode_query \
         ::urlencode ::twebserver::encode_uri_component \
         ::decode_uri_component ::ttrek::web::adapters::decode_uri_component \
-        ::json ::ttrek::web::core::json_command \
+        ::json ::ttrek::web::core::safe_interp_json \
         ::respond ::ttrek::web::adapters::respond \
         ::respond_json ::ttrek::web::adapters::respond_json \
         ::redirect ::ttrek::web::adapters::redirect \
