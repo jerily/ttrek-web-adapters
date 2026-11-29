@@ -3,7 +3,7 @@
 This private Tcl 9.1 package supplies the commands available to generated web handlers. The trusted interpreter loads the package. Each invocation starts with a fresh safe child.
 
 ```tcl
-package require ttrek-web-adapters 0.1.8
+package require ttrek-web-adapters 0.1.11
 set child [interp create -safe]
 try {
     ::ttrek::web::adapters::install $child $templates
@@ -27,6 +27,8 @@ For HTTP handlers, call `::ttrek::web::adapters::bind_http mountBindings $auth $
 The generator uses `::ttrek::web::adapters::install_clock` and `::ttrek::web::adapters::install_aliases` on its own safe child.
 
 `install` also registers the core `json` command for every handler. [JSON command reference](https://github.com/jerily/ttrek.ai/blob/main/docs/json.md)
+
+Handlers can call `markdown render_to_html $source ?-tables boolean? ?-images on|off|/root?` without a mount. [Markdown reference](https://github.com/jerily/ttrek.ai/blob/main/docs/markdown.md)
 
 Each package declares its safe command in the `mount` object of its `app.json`. For example, `ttrek-web-user` maps `accounts` to `::ttrek::web::user::safe_interp_accounts`, and `ttrek-web-payments` maps `payments` to `::ttrek::web::payments::safe_interp_payments`. The host and generator bind these commands for trusted, active mounts.
 

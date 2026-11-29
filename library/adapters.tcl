@@ -39,6 +39,7 @@ proc ::ttrek::web::adapters::install_aliases {child bindings} {
 # Prepare a fresh child for evaluating generated app definitions.
 proc ::ttrek::web::adapters::install {child templates} {
     if {![interp issafe $child]} {error "Expected a safe handler interpreter"}
+    package require cmark_gfm 0.1.1
     package require jinja2 0.2.0
     package require tjson 1.0.30
     package require twebserver 1.47.60
@@ -51,6 +52,7 @@ proc ::ttrek::web::adapters::install {child templates} {
         ::encode_query ::twebserver::encode_query \
         ::urlencode ::twebserver::encode_uri_component \
         ::decode_uri_component ::ttrek::web::adapters::decode_uri_component \
+        ::markdown ::ttrek::web::adapters::markdown \
         ::json ::ttrek::web::core::safe_interp_json \
         ::respond ::ttrek::web::adapters::respond \
         ::respond_json ::ttrek::web::adapters::respond_json \
@@ -58,6 +60,11 @@ proc ::ttrek::web::adapters::install {child templates} {
         ::render [list ::ttrek::web::adapters::render $templates]]
     protect_inspectors $child
     install_persist $child
+}
+
+proc ::ttrek::web::adapters::markdown {subcommand source args} {
+    if {$subcommand ne "render_to_html"} {error "expected markdown render_to_html"}
+    return [::cmark_gfm::render_gfm_html $source -images off {*}$args]
 }
 
 # The worker enables these operations after checking the loaded procedures.
@@ -73,4 +80,4 @@ proc ::ttrek::web::adapters::bind_request {child persistBroker mountBindings {re
     install_aliases $child $bindings
 }
 
-package provide ttrek-web-adapters 0.1.10
+package provide ttrek-web-adapters 0.1.11

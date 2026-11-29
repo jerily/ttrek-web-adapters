@@ -1,8 +1,9 @@
 {
   "name": "ttrek-web-adapters",
-  "version": "0.1.10",
+  "version": "0.1.11",
   "description": "Restricted Tcl commands for generated web handlers.",
   "dependencies": {
+    "cmark-gfm-tcl": "^0.1.1",
     "tcl": "^9.1.0",
     "twebserver": "^1.47.60",
     "jinja2-tcl": "^0.2.0",

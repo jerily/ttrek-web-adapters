@@ -1,5 +1,5 @@
 package require tcltest
-package require ttrek-web-adapters 0.1.8
+package require ttrek-web-adapters 0.1.11
 namespace import ::tcltest::test
 
 test phases-1 {definitions and requests get their respective commands} -setup {
@@ -40,6 +40,45 @@ test json-subcommands {only the three exact unary conversions are exposed} -setu
         }
     }
 } -cleanup {interp delete $child} -result {1 1 1 1 1}
+
+test markdown-render {rendering policies are local to each call in an unmounted safe child} -setup {
+    set child [interp create -safe]
+    ::ttrek::web::adapters::install $child {}
+} -body {
+    $child eval {
+        set table "| A | B |\n| - | - |\n| x | y |"
+        set image {![Map][ref]
+
+[ref]: guides/map.png}
+        list [markdown render_to_html {}] [markdown render_to_html {# Hi}] \
+            [string match *<table>* [markdown render_to_html $table]] \
+            [string match *<table>* [markdown render_to_html $table -tables false]] \
+            [markdown render_to_html $image -images /media/wiki] \
+            [markdown render_to_html $image -images on] [markdown render_to_html $image] \
+            [info commands ::cmark_gfm::*]
+    }
+} -cleanup {interp delete $child} -result [list {} "<h1>Hi</h1>\n" 1 0 \
+    "<p><img src=\"/media/wiki/guides/map.png\" alt=\"Map\" /></p>\n" \
+    "<p><img src=\"guides/map.png\" alt=\"Map\" /></p>\n" "<p></p>\n" {}]
+
+test markdown-restrictions {roots constrain parsed images and options are exact} -setup {
+    set child [interp create -safe]
+    ::ttrek::web::adapters::install $child {}
+} -body {
+    $child eval {
+        foreach url {../x /x //example.org/x https://example.org/x %2e%2e/x a//x x?q=1} {
+            set source [format {![a](%s)} $url]
+            if {[string match *<img* [markdown render_to_html $source -images /assets]]} {error $url}
+        }
+        set html [markdown render_to_html {<script>ignored</script>
+
+[link](javascript:test)} -images on]
+        list [string match *<script>* $html] [string match *javascript:* $html] \
+            [lmap args {{html x} {render_to_html} {render_to_html x -tables} {render_to_html x -tables maybe}
+                        {render_to_html x -images //remote} {render_to_html x -images /a/../b}
+                        {render_to_html x -unsafe true}} {catch {markdown {*}$args}}]
+    }
+} -cleanup {interp delete $child} -result {0 0 {1 1 1 1 1 1 1}}
 
 test http-bindings {only account-backed HTTP requests acquire the core CSRF command} -body {
     set request {method POST path /settings}
