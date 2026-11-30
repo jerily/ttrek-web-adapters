@@ -7,21 +7,26 @@ proc ::ttrek::web::adapters::clock {subcommand args} {
         }
         format - scan {
             lassign $args value option fmt
-            if {[llength $args] != 3 || $option ne "-format" ||
-                $fmt ni {%Y-%m-%d %Y-%m-%dT%H:%M %Y-%m-%dT%H:%M:%S}} {
+            if {[llength $args] != 3 || $option ne "-format"} {
                 error "clock $subcommand requires -format and a supported date format"
             }
+            # Tcl's C locale composites are zone-free except for %+ (which includes %Z).
+            if {![regexp -expanded {
+                ^(?: [^%] | %(?: [%aAbBcCdDeGghHIjJklmMnNpPrRsStTuUVwWxXyY]
+                                | E[cCEjJsxXyY] | O[deHIklmMSuwy] ) )+$
+            } $fmt]} {
+                error {unsupported clock format: use Tcl date and time directives without %z, %Z, or %+}
+            }
             if {$subcommand eq "format"} {
-                # The three forms represent four-digit years in the common era.
                 if {![string is wideinteger -strict $value] || $value < -62135769600 || $value > 253402300799} {
                     error {clock format requires integer seconds within years 0001 to 9999}
                 }
                 return [::clock format $value -format $fmt -timezone :UTC -locale C]
             }
-            if {[string length $value] > 19 || ![regexp {^[0-9]{4}-} $value]} {
-                error {date does not match the requested format}
-            }
             set seconds [::clock scan $value -format $fmt -timezone :UTC -locale C -validate true]
+            if {$seconds < -62135769600 || $seconds > 253402300799} {
+                error {clock scan requires a date within years 0001 to 9999}
+            }
             # Tcl also accepts unpadded fields and normalizes some inputs.
             if {[::clock format $seconds -format $fmt -timezone :UTC -locale C] ne $value} {
                 error {date does not match the requested format}

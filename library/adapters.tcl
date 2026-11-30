@@ -80,4 +80,4 @@ proc ::ttrek::web::adapters::bind_request {child persistBroker mountBindings {re
     install_aliases $child $bindings
 }
 
-package provide ttrek-web-adapters 0.1.11
+package provide ttrek-web-adapters 0.1.12
