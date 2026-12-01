@@ -1,5 +1,5 @@
 package require tcltest
-package require ttrek-web-adapters 0.1.12
+package require ttrek-web-adapters 0.1.13
 namespace import ::tcltest::test
 
 test phases-1 {definitions and requests get their respective commands} -setup {
@@ -113,7 +113,7 @@ test persist-fulltext {handlers can build the same search nodes as parsed expres
 } -cleanup {interp delete $child} -result {1 1}
 
 test widget-discovery {a mounted package's own metadata supplies the public names and access} -setup {
-    package require ttrek-web-core 0.2.6
+    package require ttrek-web-core 0.2.10
     set fixture [::tcltest::makeDirectory widget-metadata]
     ::tcltest::makeFile {{
         "format":"ttrek-web-app/1", "package":"garden-store", "summary":"Garden plots.",
@@ -152,7 +152,7 @@ proc ::nursery_fixture::safe_interp_nursery {prefix owner services instance} {
 proc ::nursery_fixture::safe_interp_counter {args} {return $args}
 
 test bind-instances {only trusted mounted instances with services reach a safe child and singletons keep their original arguments} -setup {
-    package require ttrek-web-core 0.2.6
+    package require ttrek-web-core 0.2.10
     set fixture [::tcltest::makeDirectory nursery-bindings]
     foreach {package name target binding} {
         nursery-store nursery ::nursery_fixture::safe_interp_nursery {,"binding":"instances"}
@@ -194,6 +194,51 @@ test bind-instances {only trusted mounted instances with services reach a safe c
     interp delete $child
     ::tcltest::removeDirectory $fixture
 } -result {{north {garden member}} {south {garden member}} 1 1 1 {/count fixed rows} {Sign in} 1 {untrusted mount package: nursery-store}}
+
+test asset-commands {named references keep order and can change file type} -body {
+    set assets [::ttrek::web::adapters::PageAssets new]
+    try {
+        $assets change add base /style.css
+        $assets change add a /first.js module
+        $assets change add b /b.js
+        $assets change update a /v2/a.js
+        $assets change add a /v2/a.js module
+        $assets change add extra /extra.js
+        $assets change update extra /dark.css
+        $assets change add temporary /temporary.css
+        $assets change remove temporary
+        $assets change remove temporary
+        $assets change add editor /editor.mjs
+        set fields [dict get [$assets contribution {}] fields]
+        ::tjson::typed_to_simple [list M $fields]
+    } finally {$assets destroy}
+} -result {css {{name base url /style.css} {name extra url /dark.css}} js {{name a url /v2/a.js module 1} {name b url /b.js module 0} {name editor url /editor.mjs module 1}}}
+
+test asset-errors {invalid edits leave the registered reference intact} -body {
+    set assets [::ttrek::web::adapters::PageAssets new]
+    try {
+        $assets change add a /a.js
+        foreach args {{add a /other.js} {update absent /b.js} {update a //offsite/b.js}
+            {update a /dir/../b.js} {update a /pic.png} {update a /b.css module}
+            {update a /b.js unknown} {update a {data:text/javascript,test}}} {
+            if {![catch {$assets change {*}$args}]} {error "Accepted $args"}
+        }
+        set scripts [::tjson::typed_to_simple [dict get [$assets contribution {}] fields js]]
+        dict get [lindex $scripts 0] url
+    } finally {$assets destroy}
+} -result /a.js
+
+test layout-inheritance {a page uses its closest registered master and ignores includes and quoted tags} -body {
+    set templates [dict create layout-base.jinja {base} \
+        one/layout-local.jinja {{% extends "layout-base.jinja" %}} \
+        one/page.jinja {{# {% extends "layout-base.jinja" %} #}{%- extends 'one/layout-local.jinja' -%}} \
+        two/layout-local.jinja {{% block title %}Other{% endblock %}{% extends "layout-base.jinja" %}} \
+        two/page.jinja {{% extends "two/layout-local.jinja" %}} \
+        escaped.jinja {{% extends "\tlayout-base.jinja" %}} \
+        snippet.jinja {{% include "layout-base.jinja" %}{{ "{% extends 'layout-base.jinja' %}" }}}]
+    set pages [::ttrek::web::adapters::layout_pages {layout-base.jinja ::app::base one/layout-local.jinja ::app::local} $templates]
+    list [dict get $pages one/page.jinja] [dict get $pages two/page.jinja] [dict get $pages escaped.jinja] [dict exists $pages snippet.jinja]
+} -result {::app::local ::app::base ::app::base 0}
 
 set failures $::tcltest::numTests(Failed)
 ::tcltest::cleanupTests
