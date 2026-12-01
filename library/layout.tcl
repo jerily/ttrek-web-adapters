@@ -95,13 +95,25 @@ proc ::ttrek::web::adapters::page_render {assets templates providers name fields
 # for the layout, even on a writable POST. The parent owns all alias targets.
 proc ::ttrek::web::adapters::enter_layout {child} {
     set prefs [interp alias $child ::prefs]
+    set keep {::asset ::widget ::json ::markdown ::urlencode ::encode_query ::decode_uri_component
+        ::clock ::tcl::info::args ::tcl::info::default ::ttrek_finish_page ::persist::db_tables ::persist::db_dialect}
+    foreach name [persist_builders] {lappend keep ::persist::$name}
     foreach alias [interp aliases $child] {
-        if {$alias ni {::asset ::widget ::json ::markdown ::urlencode ::encode_query ::decode_uri_component
-            ::clock ::tcl::info::args ::tcl::info::default ::ttrek_finish_page}} {
+        # Keep the query builders and metadata readers. Narrow execution on
+        # the same broker so a POST layout can see the handler's transaction.
+        if {$alias eq "::persist::db_execute"} {
+            set execute [interp alias $child $alias]
+            interp alias $child $alias {} ::ttrek::web::adapters::layout_select $execute
+        } elseif {$alias ni $keep} {
             interp alias $child $alias {}
         }
     }
     if {$prefs ne {}} {interp alias $child ::prefs {} ::ttrek::web::adapters::read_preference $prefs}
+}
+
+proc ::ttrek::web::adapters::layout_select {execute query args} {
+    if {[dict get $query kind] ne "select"} {throw {TTREK DATA 403} "A layout provider can only read app data"}
+    {*}$execute $query {*}$args
 }
 
 proc ::ttrek::web::adapters::invoke_page {child templates providers handler request params user {providerOnly false}} {

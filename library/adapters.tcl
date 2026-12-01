@@ -73,11 +73,9 @@ proc ::ttrek::web::adapters::bind_request {child persistBroker mountBindings {re
     dict unset mountBindings -route-packages
     bind_route_packages $child mountBindings $packages $request $user
     set bindings [dict create ::public_id ::ttrek::web::adapters::public_id]
-    foreach name [broker_operations] {
-        dict set bindings ::persist::$name [list {*}$persistBroker $name]
-    }
+    bind_persist $child $persistBroker
     dict for {name prefix} [dict remove $mountBindings -widget-page] {dict set bindings ::$name $prefix}
     install_aliases $child $bindings
 }
 
-package provide ttrek-web-adapters 0.1.13
+package provide ttrek-web-adapters 0.1.14

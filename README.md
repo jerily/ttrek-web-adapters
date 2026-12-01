@@ -3,7 +3,7 @@
 This private Tcl 9.1 package supplies the commands available to generated web handlers. The trusted interpreter loads the package. Each invocation starts with a fresh safe child.
 
 ```tcl
-package require ttrek-web-adapters 0.1.13
+package require ttrek-web-adapters 0.1.14
 set child [interp create -safe]
 try {
     ::ttrek::web::adapters::install $child $templates
