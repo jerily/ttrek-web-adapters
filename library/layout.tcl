@@ -1,5 +1,5 @@
 # Layout names are relative to one app's templates. Native mounts select them
-# explicitly, even when the package calls every replacement "page.html.jinja".
+# explicitly, even when the package calls every replacement "layout-page.html.jinja".
 proc ::ttrek::web::adapters::layout_contexts {document} {
     lassign [dict getdef [lindex $document 1] layoutContexts {M {}}] type entries
     if {$type ne "M"} {error "layoutContexts must be an object"}
@@ -70,6 +70,7 @@ proc ::ttrek::web::adapters::layout_templates {templates name native} {
         set partials [dict remove [dict filter $templates key {*}[$environment loaded]] $name]
     } finally {$environment destroy}
     foreach partial [dict keys $partials] {
+        if {$partial eq "widgets.jinja" && [dict getdef $native $partial {}] eq [dict get $partials $partial]} continue
         if {[dict exists $native $partial]} {error "Layout $name includes a reserved package template: $partial"}
     }
     return [dict create master_template [dict get $templates $name] templates $partials]
@@ -114,7 +115,7 @@ proc ::ttrek::web::adapters::enter_layout {child} {
 }
 
 proc ::ttrek::web::adapters::layout_select {execute query args} {
-    if {[dict get $query kind] ne "select"} {throw {TTREK DATA 403} "A layout provider can only read app data"}
+    if {[dict get $query kind] ne "select"} {throw {TTREK DATA 403 ttrek-web-adapters} "A layout provider can only read app data"}
     {*}$execute $query {*}$args
 }
 
@@ -168,8 +169,8 @@ proc ::ttrek::web::adapters::finish_page {assets templates name fields widgets c
 
 # Install only the permission check, even when the route can change membership.
 proc ::ttrek::web::adapters::read_accounts {check operation args} {
-    if {$operation ne "has_permission"} {throw {TTREK DATA 403} "A layout provider can only check permissions"}
-    if {[llength $args] != 1} {throw {TTREK DATA 422} "Expected a permission name."}
+    if {$operation ne "has_permission"} {throw {TTREK DATA 403 ttrek-web-adapters} "A layout provider can only check permissions"}
+    if {[llength $args] != 1} {throw {TTREK DATA 422 ttrek-web-adapters} "Expected a permission name."}
     {*}$check [lindex $args 0]
 }
 

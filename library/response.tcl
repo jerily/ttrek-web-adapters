@@ -25,6 +25,7 @@ proc ::ttrek::web::adapters::respond_json {status node} {respond $status [encode
 
 # Render a named template with typed scalar, array and object fields.
 proc ::ttrek::web::adapters::render {templates name fields args} {
+    set templates [dict merge [::ttrek::web::core::widget_templates] $templates]
     if {![dict exists $templates $name]} {error "Unknown app template: $name"}
     set options [::ttrek::web::core::options {-widgets {} -status 200} {*}$args]
     set status [dict get $options -status]

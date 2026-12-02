@@ -1,0 +1,8 @@
+{
+  "entries": [
+    {"key": "a_layout_provider_can_only_check_permissions", "translations": {"en": "A layout provider can only check permissions"}},
+    {"key": "a_layout_provider_can_only_read_app_data", "translations": {"en": "A layout provider can only read app data"}},
+    {"key": "expected_a_permission_name", "translations": {"en": "Expected a permission name."}},
+    {"key": "unknown_group", "translations": {"en": "Unknown group."}}
+  ]
+}

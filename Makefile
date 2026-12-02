@@ -1,7 +1,7 @@
 PREFIX ?= /usr/local
 TCLSH ?= tclsh9.1
 DESTDIR ?=
-PACKAGE_DIR = $(DESTDIR)$(PREFIX)/lib/ttrek-web-adapters0.1.17
+PACKAGE_DIR = $(DESTDIR)$(PREFIX)/lib/ttrek-web-adapters0.1.18
 
 .PHONY: all install test
 all:
@@ -9,6 +9,7 @@ all:
 
 install:
 	install -d "$(PACKAGE_DIR)/library"
+	cp -R i18n "$(PACKAGE_DIR)/"
 	install -m 644 pkgIndex.tcl "$(PACKAGE_DIR)/"
 	install -m 644 library/*.tcl "$(PACKAGE_DIR)/library/"
 

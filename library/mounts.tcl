@@ -1,11 +1,37 @@
-package require ttrek-web-core 0.2.10
+package require ttrek-web-i18n 0.1.5
+package require ttrek-web-core 0.2.11
 
 # Add safe commands backed by the account mount for this HTTP request.
 proc ::ttrek::web::adapters::bind_http {commandsVar auth request context} {
     upvar 1 $commandsVar commands
+    foreach {command package} {ai ttrek-web-ai email ttrek-web-mail-sender patch ttrek-web-patch} {
+        if {[dict exists $commands $command]} {
+            dict set commands $command [list ::ttrek::web::adapters::localized_service $package $context [dict get $commands $command]]
+        }
+    }
+    if {[dict exists $context i18n_mount]} {
+        dict set commands package_copy [list ::ttrek::web::adapters::route_copy $context]
+    }
     if {$auth ne {}} {
         dict set commands csrf [list ::ttrek::web::core::safe_interp_csrf [list ::ttrek::web::user::csrf $auth] $request $context]
     }
+}
+
+proc ::ttrek::web::adapters::localized_service {package context command args} {
+    try {
+        {*}$command {*}$args
+    } trap {TTREK DATA} {message options} {
+        return -options $options [::ttrek::web::i18n::display_message $package $context $message]
+    }
+}
+
+# Restricted package routes can read only their own shipped UI catalogs.
+proc ::ttrek::web::adapters::route_copy {context package {output widgets}} {
+    set catalogs {ttrek-web-team team_ui ttrek-web-ticket-tracker ticket_tracker_ui}
+    set page [dict get $catalogs $package]
+    package require ttrek-web-i18n 0.1.5
+    if {$output eq "labels"} {return [::ttrek::web::i18n::labels $package $page $context]}
+    ::ttrek::web::i18n::package_fields $package $page $context
 }
 
 # Bind a trusted package's safe command using its declared mount or instance convention.
@@ -98,7 +124,7 @@ proc ::ttrek::web::adapters::widget_catalog {catalog mounts} {
         set package [lindex [split $provider @] 0]
         if {![dict exists $catalog $package]} {error "untrusted mount package: $package"}
     }
-    package require ttrek-web-widgets 0.1.2
+    package require ttrek-web-widgets 0.1.5
     ::ttrek::web::widgets::catalog [dict keys $mounts]
 }
 
@@ -132,7 +158,7 @@ proc ::ttrek::web::adapters::sample_csrf {user operation request context submitt
 
 # Check that a sample membership change names a configured group.
 proc ::ttrek::web::adapters::sample_membership {groups operation group uid} {
-    if {![dict exists $groups $group]} {return -code error -errorcode {TTREK DATA 404} "Unknown group."}
+    if {![dict exists $groups $group]} {return -code error -errorcode {TTREK DATA 404 ttrek-web-adapters} "Unknown group."}
     return {}
 }
 
@@ -160,6 +186,9 @@ proc ::ttrek::web::adapters::route_service {child procedure request user operati
 
 proc ::ttrek::web::adapters::bind_route_packages {child commandsVar packages request user} {
     upvar 1 $commandsVar commands
+    if {[dict size $packages] && ![dict exists $commands package_copy]} {
+        dict set commands package_copy [list ::ttrek::web::adapters::route_copy {}]
+    }
     dict for {package prefix} $packages {
         switch -- $package {
             ttrek-web-team {set procedure ::app::team_command}

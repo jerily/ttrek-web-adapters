@@ -1,3 +1,4 @@
+package require -exact ttrek-web-adapters::manifest 0.1.18
 package require Tcl 9.1
 namespace eval ::ttrek::web::adapters {
     variable root [file dirname [file dirname [file normalize [info script]]]]
@@ -78,4 +79,4 @@ proc ::ttrek::web::adapters::bind_request {child persistBroker mountBindings {re
     install_aliases $child $bindings
 }
 
-package provide ttrek-web-adapters 0.1.17
+package provide ttrek-web-adapters 0.1.18
