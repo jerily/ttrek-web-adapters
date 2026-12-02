@@ -59,7 +59,7 @@ proc ::ttrek::web::adapters::sample_service {args} {
 proc ::ttrek::web::adapters::samples {catalog mounts method user {permission {}} {groups {}}} {
     set commands {}
     set writer {}
-    if {$method eq "POST" && [dict exists $user id] && $permission eq "app.admin"} {
+    if {$method eq "POST" && [dict exists $user id] && $permission eq "groups.manage"} {
         set writer [list ::ttrek::web::adapters::sample_membership $groups]
     }
     bind commands $catalog $mounts ttrek-web-user [dict create google_login [list expr true] permissions [list $permission] membership $writer]
@@ -68,7 +68,7 @@ proc ::ttrek::web::adapters::samples {catalog mounts method user {permission {}}
     }
     set allowed [expr {$method eq "POST" && [dict exists $user id]}]
     bind commands $catalog $mounts ttrek-web-payments [list expr true] \
-        [expr {$writer ne {} ? "catalog_admin" : ($method eq "GET" && [dict exists $user id] ? "account_read" : $allowed)}] ::ttrek::web::adapters::sample_payment
+        [expr {$allowed && $permission eq "payments.publish" ? "catalog_admin" : ($method eq "GET" && [dict exists $user id] ? "account_read" : $allowed)}] ::ttrek::web::adapters::sample_payment
     set services {}
     foreach key [dict keys $mounts] {
         set package [lindex [split $key @] 0]
