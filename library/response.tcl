@@ -26,11 +26,14 @@ proc ::ttrek::web::adapters::respond_json {status node} {respond $status [encode
 # Render a named template with typed scalar, array and object fields.
 proc ::ttrek::web::adapters::render {templates name fields args} {
     if {![dict exists $templates $name]} {error "Unknown app template: $name"}
-    if {[llength $args]} {
-        if {[llength $args] != 2 || [lindex $args 0] ne "-widgets"} {error "expected render name fields ?-widgets plan?"}
-        # The host resolves this terminal response after the handler exits.
-        return [list widget-page $name $fields [lindex $args 1]]
+    set options [::ttrek::web::core::options {-widgets {} -status 200} {*}$args]
+    set status [dict get $options -status]
+    set plan [dict get $options -widgets]
+    if {$plan ne {}} {
+        set result [list widget-page $name $fields $plan]
+        if {$status != 200} {lappend result $status}
+        return $result
     }
-    respond 200 [::jinja2::render [dict get $templates $name] \
+    respond $status [::jinja2::render [dict get $templates $name] \
         [encode_json [list M $fields]] -templates $templates -path $name] text/html
 }

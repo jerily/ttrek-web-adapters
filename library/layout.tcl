@@ -85,10 +85,8 @@ proc ::ttrek::web::adapters::page_render {assets templates providers name fields
         }
         tailcall render $templates $name $fields {*}$args
     }
-    if {$args ne {} && ([llength $args] != 2 || [lindex $args 0] ne "-widgets")} {
-        error "expected render name fields ?-widgets plan?"
-    }
-    list layout-page $name $fields [lindex $args 1]
+    set options [::ttrek::web::core::options {-widgets {} -status 200} {*}$args]
+    list layout-page $name $fields [dict get $options -widgets] [dict get $options -status]
 }
 
 # The handler has returned. Drop route-only brokers before calling app code
@@ -133,10 +131,10 @@ proc ::ttrek::web::adapters::invoke_page {child templates providers handler requ
         interp eval $child [list apply {{call providers} {
             set result [{*}$call]
             if {[lindex $result 0] ne "layout-page"} {return $result}
-            lassign $result kind name fields widgets
+            lassign $result kind name fields widgets status
             set provider [dict get $providers $name]
             ttrek_enter_layout
-            ttrek_finish_page $name $fields $widgets [$provider {*}[lrange $call 1 end]]
+            ttrek_finish_page $name $fields $widgets [$provider {*}[lrange $call 1 end]] $status
         }} $call $providers]
     } finally {$assets destroy}
 }
@@ -152,7 +150,7 @@ proc ::ttrek::web::adapters::layout_parts {contribution} {
     return [list $layout $widgets]
 }
 
-proc ::ttrek::web::adapters::finish_page {assets templates name fields widgets contribution} {
+proc ::ttrek::web::adapters::finish_page {assets templates name fields widgets contribution {status 200}} {
     if {[dict exists $fields layout]} {error "The layout field belongs to the layout context provider"}
     lassign [layout_parts [$assets contribution $contribution]] layout extra
     dict set fields layout $layout
@@ -164,8 +162,8 @@ proc ::ttrek::web::adapters::finish_page {assets templates name fields widgets c
             dict set widgets instances $slot $instance
         }
     }
-    if {$widgets ne {}} {return [render $templates $name $fields -widgets $widgets]}
-    render $templates $name $fields
+    if {$widgets ne {}} {return [render $templates $name $fields -widgets $widgets -status $status]}
+    render $templates $name $fields -status $status
 }
 
 # Install only the permission check, even when the route can change membership.
