@@ -94,6 +94,7 @@ proc ::ttrek::web::adapters::page_render {assets templates providers name fields
 # The handler has returned. Drop route-only brokers before calling app code
 # for the layout, even on a writable POST. The parent owns all alias targets.
 proc ::ttrek::web::adapters::enter_layout {child} {
+    set accounts [interp alias $child ::accounts]
     set prefs [interp alias $child ::prefs]
     set keep {::asset ::widget ::json ::markdown ::urlencode ::encode_query ::decode_uri_component
         ::clock ::tcl::info::args ::tcl::info::default ::ttrek_finish_page ::persist::db_tables ::persist::db_dialect}
@@ -107,6 +108,9 @@ proc ::ttrek::web::adapters::enter_layout {child} {
         } elseif {$alias ni $keep} {
             interp alias $child $alias {}
         }
+    }
+    if {$accounts ne {}} {
+        interp alias $child ::accounts {} ::ttrek::web::adapters::read_accounts [list {*}$accounts has_permission]
     }
     if {$prefs ne {}} {interp alias $child ::prefs {} ::ttrek::web::adapters::read_preference $prefs}
 }
@@ -164,6 +168,13 @@ proc ::ttrek::web::adapters::finish_page {assets templates name fields widgets c
     render $templates $name $fields
 }
 
+# Install only the permission check, even when the route can change membership.
+proc ::ttrek::web::adapters::read_accounts {check operation args} {
+    if {$operation ne "has_permission"} {throw {TTREK DATA 403} "A layout provider can only check permissions"}
+    if {[llength $args] != 1} {throw {TTREK DATA 422} "Expected a permission name."}
+    {*}$check [lindex $args 0]
+}
+
 proc ::ttrek::web::adapters::read_preference {command operation args} {
     if {$operation ni {get exists choices}} {error "A layout provider can only read preferences"}
     {*}$command $operation {*}$args
@@ -173,7 +184,7 @@ proc ::ttrek::web::adapters::read_preference {command operation args} {
 # callback for their selected app master. The host binds the completed site
 # before dispatching requests and owns this object's lifetime.
 oo::class create ::ttrek::web::adapters::LayoutContexts {
-    variable providers runner limit identity prefs widget fragments
+    variable providers runner limit identity prefs widget fragments permissionCheck
 
     constructor {contexts run maxWidgets} {
         set providers $contexts
@@ -186,7 +197,8 @@ oo::class create ::ttrek::web::adapters::LayoutContexts {
         list [self] fields [dict get $providers $master]
     }
 
-    method bind {currentUser prefsMount collect resolve} {
+    method bind {currentUser prefsMount collect resolve {check {}}} {
+        set permissionCheck $check
         set identity $currentUser
         set prefs $prefsMount
         set widget $collect
@@ -199,6 +211,9 @@ oo::class create ::ttrek::web::adapters::LayoutContexts {
             set user [dict filter [{*}$identity $request $context] key id display_name]
         }
         set bindings {}
+        if {$permissionCheck ne {}} {
+            dict set bindings accounts [list ::ttrek::web::adapters::read_accounts [list {*}$permissionCheck [dict getdef $user id {}]]]
+        }
         if {$widget ne {}} {dict set bindings widget $widget}
         try {
             if {$prefs ne {}} {

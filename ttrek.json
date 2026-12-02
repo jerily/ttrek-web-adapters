@@ -1,6 +1,6 @@
 {
   "name": "ttrek-web-adapters",
-  "version": "0.1.15",
+  "version": "0.1.16",
   "description": "Restricted Tcl commands for generated web handlers.",
   "dependencies": {
     "cmark-gfm-tcl": "^0.1.2",
