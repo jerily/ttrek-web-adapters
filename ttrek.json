@@ -3,15 +3,15 @@
   "version": "0.1.14",
   "description": "Restricted Tcl commands for generated web handlers.",
   "dependencies": {
-    "cmark-gfm-tcl": "^0.1.1",
+    "cmark-gfm-tcl": "^0.1.2",
     "tcl": "^9.1.0",
-    "twebserver": "^1.47.60",
+    "twebserver": "^1.47.62",
     "jinja2-tcl": "^0.2.0",
     "tjson": "^1.0.30",
     "ksuid-tcl": "^1.0.5",
-    "tpersist": "^0.1.12",
+    "tpersist": "^0.1.14",
     "ttrek-web-core": "^0.2.10",
-    "ttrek-web-widgets": "^0.1.2"
+    "ttrek-web-widgets": "^0.1.4"
   },
   "build": {
     "default": [
