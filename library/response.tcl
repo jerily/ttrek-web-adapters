@@ -35,6 +35,7 @@ proc ::ttrek::web::adapters::render {templates name fields args} {
         if {$status != 200} {lappend result $status}
         return $result
     }
+    set fields [::ttrek::web::components::icon_fields $templates $fields]
     respond $status [::jinja2::render [dict get $templates $name] \
         [encode_json [list M $fields]] -templates $templates -path $name] text/html
 }

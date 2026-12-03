@@ -1,5 +1,5 @@
 package require ttrek-web-i18n 0.1.6
-package require ttrek-web-core 0.2.15
+package require ttrek-web-core 0.2.16
 
 # Add safe commands backed by the account mount for this HTTP request.
 proc ::ttrek::web::adapters::bind_http {commandsVar auth request context} {
@@ -124,7 +124,7 @@ proc ::ttrek::web::adapters::widget_catalog {catalog mounts} {
         set package [lindex [split $provider @] 0]
         if {![dict exists $catalog $package]} {error "untrusted mount package: $package"}
     }
-    package require ttrek-web-widgets 0.1.6
+    package require ttrek-web-widgets 0.1.7
     ::ttrek::web::widgets::catalog [dict keys $mounts]
 }
 

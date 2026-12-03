@@ -164,7 +164,7 @@ test widget-discovery {a mounted package's own metadata supplies the public name
         [dict exists [::ttrek::web::adapters::samples $trusted {} GET {}] widget] \
         [catch {::ttrek::web::adapters::widget_catalog {} $mounts} message] $message [info commands ::garden::beds]
 } -cleanup {::tcltest::removeDirectory $fixture} \
-    -result {garden/beds {{} {{S garden/beds}}} 0 1 {untrusted mount package: garden-store} {}}
+    -result {{icons/inline garden/beds} {{} {{S garden/beds}}} 1 1 {untrusted mount package: garden-store} {}}
 
 
 namespace eval ::nursery_fixture {}

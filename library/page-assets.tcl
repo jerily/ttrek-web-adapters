@@ -9,11 +9,16 @@ oo::class create ::ttrek::web::adapters::PageAssets {
     }
 
     method change {operation name args} {
+        if {$operation eq "icon"} {
+            if {[llength $args]} {error "Expected asset icon name"}
+            package require ttrek-web-components 0.1.1
+            return [::ttrek::web::components::icon $name]
+        }
         if {![regexp {^[A-Za-z0-9_][A-Za-z0-9_-]*$} $name]} {error "Invalid asset name: $name"}
         if {$operation in {resolve use}} {
             if {[llength $args]} {error "Expected asset $operation bundleName"}
             if {$name ni $bundles} {error "Undeclared asset bundle: $name"}
-            package require ttrek-web-components 0.1.0
+            package require ttrek-web-components 0.1.1
             set descriptor [::ttrek::web::components::resolve $name]
             if {$operation eq "resolve"} {return $descriptor}
             set items [::ttrek::web::core::bundle_entries $name $descriptor]
