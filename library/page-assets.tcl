@@ -1,8 +1,8 @@
 # One ordered asset list belongs to one page invocation. Names are shared
 # across stylesheets and scripts so remove and update need only the name.
 oo::class create ::ttrek::web::adapters::PageAssets {
-    variable entries
-    constructor {} {set entries {}}
+    variable entries hostFields
+    constructor {{fields {}}} {set entries {}; set hostFields $fields}
 
     method change {operation name args} {
         if {![regexp {^[A-Za-z0-9_][A-Za-z0-9_-]*$} $name]} {error "Invalid asset name: $name"}
@@ -37,7 +37,7 @@ oo::class create ::ttrek::web::adapters::PageAssets {
         return
     }
 
-    method empty {} {expr {![dict size $entries]}}
+    method empty {} {expr {![dict size $entries] && ![dict size $hostFields]}}
 
     method contribution {value} {
         set css {}
@@ -49,6 +49,7 @@ oo::class create ::ttrek::web::adapters::PageAssets {
             if {[dict exists $value fields $kind]} {error "layout.$kind is managed by the asset command"}
             dict set value fields $kind [list L [set $kind]]
         }
+        dict for {name field} $hostFields {dict set value fields $name $field}
         return $value
     }
 }

@@ -1,5 +1,5 @@
 package require tcltest
-package require ttrek-web-adapters 0.1.18
+package require ttrek-web-adapters 0.1.19
 namespace import ::tcltest::test
 
 test phases-1 {definitions and requests get their respective commands} -setup {
@@ -113,7 +113,7 @@ test persist-fulltext {handlers can build the same search nodes as parsed expres
 } -cleanup {interp delete $child} -result {1 1}
 
 test widget-discovery {a mounted package's own metadata supplies the public names and access} -setup {
-    package require ttrek-web-core 0.2.10
+    package require ttrek-web-core 0.2.12
     set fixture [::tcltest::makeDirectory widget-metadata]
     ::tcltest::makeFile {{
         "format":"ttrek-web-app/1", "package":"garden-store", "summary":"Garden plots.",
@@ -152,7 +152,7 @@ proc ::nursery_fixture::safe_interp_nursery {prefix owner services instance} {
 proc ::nursery_fixture::safe_interp_counter {args} {return $args}
 
 test bind-instances {only trusted mounted instances with services reach a safe child and singletons keep their original arguments} -setup {
-    package require ttrek-web-core 0.2.10
+    package require ttrek-web-core 0.2.12
     set fixture [::tcltest::makeDirectory nursery-bindings]
     foreach {package name target binding} {
         nursery-store nursery ::nursery_fixture::safe_interp_nursery {,"binding":"instances"}

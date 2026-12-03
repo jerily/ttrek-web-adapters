@@ -70,7 +70,7 @@ proc ::ttrek::web::adapters::layout_templates {templates name native} {
         set partials [dict remove [dict filter $templates key {*}[$environment loaded]] $name]
     } finally {$environment destroy}
     foreach partial [dict keys $partials] {
-        if {$partial eq "widgets.jinja" && [dict getdef $native $partial {}] eq [dict get $partials $partial]} continue
+        if {$partial in {widgets.jinja i18n-edit.jinja} && [dict getdef $native $partial {}] eq [dict get $partials $partial]} continue
         if {[dict exists $native $partial]} {error "Layout $name includes a reserved package template: $partial"}
     }
     return [dict create master_template [dict get $templates $name] templates $partials]
@@ -119,8 +119,8 @@ proc ::ttrek::web::adapters::layout_select {execute query args} {
     {*}$execute $query {*}$args
 }
 
-proc ::ttrek::web::adapters::invoke_page {child templates providers handler request params user {providerOnly false}} {
-    set assets [PageAssets new]
+proc ::ttrek::web::adapters::invoke_page {child templates providers handler request params user {providerOnly false} {layoutFields {}}} {
+    set assets [PageAssets new $layoutFields]
     try {
         install_aliases $child [dict create ::asset [list $assets change]]
         set call [list $handler $request $params $user]
@@ -221,7 +221,7 @@ oo::class create ::ttrek::web::adapters::LayoutContexts {
             }
             set contribution [{*}$runner $provider [dict filter $request key method path] [dict getdef $request pathParameters {}] $user $bindings]
             lassign [::ttrek::web::adapters::layout_parts $contribution] layout plan
-            set fields [dict create layout $layout]
+            set fields [::ttrek::web::core::page_layout [dict create layout $layout] $context]
             if {$plan ne {}} {
                 if {$fragments eq {}} {error "Layout widget rendering is unavailable"}
                 if {[dict size [dict get $plan instances]] > $limit} {error "Too many widgets on one page"}
