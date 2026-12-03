@@ -70,7 +70,7 @@ proc ::ttrek::web::adapters::layout_templates {templates name native} {
         set partials [dict remove [dict filter $templates key {*}[$environment loaded]] $name]
     } finally {$environment destroy}
     foreach partial [dict keys $partials] {
-        if {$partial in {widgets.jinja i18n-edit.jinja} && [dict getdef $native $partial {}] eq [dict get $partials $partial]} continue
+        if {$partial in {widgets.jinja i18n-edit.jinja page-assets.jinja} && [dict getdef $native $partial {}] eq [dict get $partials $partial]} continue
         if {[dict exists $native $partial]} {error "Layout $name includes a reserved package template: $partial"}
     }
     return [dict create master_template [dict get $templates $name] templates $partials]
@@ -121,8 +121,8 @@ proc ::ttrek::web::adapters::layout_select {execute query args} {
     {*}$execute $query {*}$args
 }
 
-proc ::ttrek::web::adapters::invoke_page {child templates providers handler request params user {providerOnly false} {layoutFields {}}} {
-    set assets [PageAssets new $layoutFields]
+proc ::ttrek::web::adapters::invoke_page {child templates providers handler request params user {providerOnly false} {layoutFields {}} {bundles {}}} {
+    set assets [PageAssets new $layoutFields $bundles]
     try {
         install_aliases $child [dict create ::asset [list $assets change]]
         set call [list $handler $request $params $user]

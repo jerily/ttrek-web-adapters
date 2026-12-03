@@ -1,5 +1,5 @@
 package require tcltest
-package require ttrek-web-adapters 0.1.20
+package require ttrek-web-adapters 0.1.21
 namespace import ::tcltest::test
 
 test phases-1 {definitions and requests get their respective commands} -setup {
@@ -140,7 +140,7 @@ test persist-fulltext {handlers can build the same search nodes as parsed expres
 } -cleanup {interp delete $child} -result {1 1}
 
 test widget-discovery {a mounted package's own metadata supplies the public names and access} -setup {
-    package require ttrek-web-core 0.2.12
+    package require ttrek-web-core 0.2.15
     set fixture [::tcltest::makeDirectory widget-metadata]
     ::tcltest::makeFile {{
         "format":"ttrek-web-app/1", "package":"garden-store", "summary":"Garden plots.",
@@ -179,7 +179,7 @@ proc ::nursery_fixture::safe_interp_nursery {prefix owner services instance} {
 proc ::nursery_fixture::safe_interp_counter {args} {return $args}
 
 test bind-instances {only trusted mounted instances with services reach a safe child and singletons keep their original arguments} -setup {
-    package require ttrek-web-core 0.2.12
+    package require ttrek-web-core 0.2.15
     set fixture [::tcltest::makeDirectory nursery-bindings]
     foreach {package name target binding} {
         nursery-store nursery ::nursery_fixture::safe_interp_nursery {,"binding":"instances"}
@@ -254,6 +254,26 @@ test asset-errors {invalid edits leave the registered reference intact} -body {
         dict get [lindex $scripts 0] url
     } finally {$assets destroy}
 } -result /a.js
+
+test asset-bundle {resolve is lazy and native and generated contributions share URLs} -body {
+    set assets [::ttrek::web::adapters::PageAssets new {} {markdown-editor}]
+    try {
+        set bundle [$assets change resolve markdown-editor]
+        set empty [$assets empty]
+        $assets change add theme /theme.css
+        $assets change use markdown-editor
+        $assets change use markdown-editor
+        set fields [dict get [$assets contribution {}] fields]
+        set native [::ttrek::web::core::page_bundle [dict create layout [list M $fields]] markdown-editor]
+        set layout [dict get [::tjson::typed_to_simple [list M $native]] layout]
+        $assets change remove markdown-editor
+        set removed [::tjson::typed_to_simple [list M [dict get [$assets contribution {}] fields]]]
+        list $empty [catch {$assets change use stripe-js}] [catch {$assets change resolve stripe-js}] \
+            [expr {[lmap item [dict get $layout css] {dict get $item url}] eq [list /theme.css {*}[dict get $bundle css]]}] \
+            [expr {[lmap item [dict get $layout js] {list [dict get $item url] [dict get $item module]}] eq [list [list [dict get $bundle module] 1]]}] \
+            $removed
+    } finally {$assets destroy}
+} -result {1 1 1 1 1 {css {{name theme url /theme.css}} js {}}}
 
 test layout-inheritance {a page uses its closest registered master and ignores includes and quoted tags} -body {
     set templates [dict create layout-base.jinja {base} \
