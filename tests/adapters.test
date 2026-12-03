@@ -1,5 +1,5 @@
 package require tcltest
-package require ttrek-web-adapters 0.1.19
+package require ttrek-web-adapters 0.1.20
 namespace import ::tcltest::test
 
 test phases-1 {definitions and requests get their respective commands} -setup {
@@ -15,6 +15,33 @@ test phases-1 {definitions and requests get their respective commands} -setup {
         list [info commands public_id] [persist db_dialect] [accounts {one argument}] [info commands payments]
     }]
 } -cleanup {interp delete $child} -result {{{} {} {} {}} 1 {public_id {db db_dialect} {{provider with spaces} {one argument}} {}}}
+
+test layout-data-packs {a writable route can apply a preset but its inline layout only reads packs and image URLs} -setup {
+    set child [interp create -safe]
+    set templates [dict create page.jinja {{{ layout.image }} {{ layout.data }} {{ layout.denied }}}]
+    ::ttrek::web::adapters::install $child $templates
+    set calls {}
+    set pack [list apply {{op args} {lappend ::calls [list $op {*}$args]; return $op}}]
+    ::ttrek::web::adapters::bind_request $child ::list [dict create pack $pack]
+    interp alias $child ::cdn {} apply {{op key width} {return "/images/$key/$width.webp"}}
+    $child eval {
+        namespace eval ::app {}
+        proc ::app::page {request params user} {
+            pack apply starter
+            render page.jinja {}
+        }
+        proc ::app::layout {request params user} {
+            catch {pack apply starter} denied options
+            set reads [list [pack list regions countries 0 1] [pack lookup regions countries code CY] \
+                [pack presets chart] [pack preview starter chart]]
+            dict create fields [dict create data [list S [join $reads ,]] image [list S [cdn get_image_url hero 16]] \
+                denied [list S [lindex [dict get $options -errorcode] 2]]]
+        }
+    }
+} -body {
+    set page [::ttrek::web::adapters::invoke_page $child $templates {page.jinja ::app::layout} ::app::page {method POST} {} {id owner}]
+    list [lindex $page 2] $calls
+} -cleanup {interp delete $child} -result {{/images/hero/16.webp list,lookup,presets,preview 403} {{apply starter} {list regions countries 0 1} {lookup regions countries code CY} {presets chart} {preview starter chart}}}
 
 test json-conversions {a safe handler can read and round-trip JSON without a mount} -setup {
     set child [interp create -safe]

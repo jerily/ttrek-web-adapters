@@ -95,7 +95,8 @@ proc ::ttrek::web::adapters::page_render {assets templates providers name fields
 proc ::ttrek::web::adapters::enter_layout {child} {
     set accounts [interp alias $child ::accounts]
     set prefs [interp alias $child ::prefs]
-    set keep {::asset ::widget ::json ::markdown ::urlencode ::encode_query ::decode_uri_component
+    set pack [interp alias $child ::pack]
+    set keep {::asset ::widget ::cdn ::json ::markdown ::urlencode ::encode_query ::decode_uri_component
         ::clock ::tcl::info::args ::tcl::info::default ::ttrek_finish_page ::persist::db_tables ::persist::db_dialect}
     foreach name [persist_builders] {lappend keep ::persist::$name}
     foreach alias [interp aliases $child] {
@@ -112,6 +113,7 @@ proc ::ttrek::web::adapters::enter_layout {child} {
         interp alias $child ::accounts {} ::ttrek::web::adapters::read_accounts [list {*}$accounts has_permission]
     }
     if {$prefs ne {}} {interp alias $child ::prefs {} ::ttrek::web::adapters::read_preference $prefs}
+    if {$pack ne {}} {interp alias $child ::pack {} ::ttrek::web::adapters::read_pack $pack}
 }
 
 proc ::ttrek::web::adapters::layout_select {execute query args} {
@@ -176,6 +178,13 @@ proc ::ttrek::web::adapters::read_accounts {check operation args} {
 
 proc ::ttrek::web::adapters::read_preference {command operation args} {
     if {$operation ni {get exists choices}} {error "A layout provider can only read preferences"}
+    {*}$command $operation {*}$args
+}
+
+proc ::ttrek::web::adapters::read_pack {command operation args} {
+    if {$operation ni {list lookup presets preview}} {
+        throw {TTREK DATA 403 ttrek-web-adapters} "A layout provider can only read data packs"
+    }
     {*}$command $operation {*}$args
 }
 
