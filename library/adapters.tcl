@@ -1,4 +1,4 @@
-package require -exact ttrek-web-adapters::manifest 0.1.22
+package require -exact ttrek-web-adapters::manifest 0.1.23
 package require Tcl 9.1
 namespace eval ::ttrek::web::adapters {
     variable root [file dirname [file dirname [file normalize [info script]]]]
@@ -73,10 +73,11 @@ proc ::ttrek::web::adapters::bind_request {child persistBroker mountBindings {re
     set packages [dict getdef $mountBindings -route-packages {}]
     dict unset mountBindings -route-packages
     bind_route_packages $child mountBindings $packages $request $user
-    set bindings [dict create ::public_id ::ttrek::web::adapters::public_id]
+    set bindings [dict create ::public_id ::ttrek::web::adapters::public_id \
+        ::support_id [list {*}$persistBroker support_id]]
     bind_persist $child $persistBroker
     dict for {name prefix} [dict remove $mountBindings -widget-page] {dict set bindings ::$name $prefix}
     install_aliases $child $bindings
 }
 
-package provide ttrek-web-adapters 0.1.22
+package provide ttrek-web-adapters 0.1.23

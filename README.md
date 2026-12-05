@@ -3,7 +3,7 @@
 This private Tcl 9.1 package supplies the commands available to generated web handlers. The trusted interpreter loads the package. Each invocation starts with a fresh safe child.
 
 ```tcl
-package require ttrek-web-adapters 0.1.21
+package require ttrek-web-adapters 0.1.23
 set child [interp create -safe]
 try {
     ::ttrek::web::adapters::install $child $templates
@@ -20,7 +20,7 @@ try {
 }
 ```
 
-`templates` maps app template paths to their contents. `persistBroker` is a trusted command prefix that receives a database operation and its arguments. `mountBindings` maps available handler commands to trusted command prefixes. The host supplies the authenticated request, transaction, mount catalog, process isolation and deadlines. A validator can load and check procedures using the first phase alone.
+`templates` maps app template paths to their contents. `persistBroker` is a trusted command prefix that receives a database operation and its arguments. `mountBindings` maps available handler commands to trusted command prefixes. The host supplies the authenticated request, transaction, mount catalog, process isolation and deadlines. A writable handler can call `support_id shop_orders -prefix ORD` to allocate a spoken order reference. The adapter forwards the operation and its arguments to `persistBroker`. A validator can load and check procedures using the first phase alone.
 
 Build `pageProviders` at app load with `::ttrek::web::adapters::layout_pages $layoutContexts $templates`, or pass an empty dictionary for an app without registrations. `invoke_page` supplies the request-local `asset` command and calls the selected master’s provider after the handler returns a page. Each provider takes `{request params user}`. [Layout provider and asset reference](https://github.com/jerily/ttrek.ai/blob/main/docs/render.md#shared-layout-context)
 

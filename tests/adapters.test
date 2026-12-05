@@ -2,6 +2,17 @@ package require tcltest
 package require ttrek-web-adapters 0.1.21
 namespace import ::tcltest::test
 
+test support-id-binding {only a running handler can invoke the support ID broker} -setup {
+    set child [interp create -safe]
+    ::ttrek::web::adapters::install $child {}
+} -body {
+    set before [$child eval {info commands support_id}]
+    ::ttrek::web::adapters::bind_request $child [list ::list broker] {}
+    set call [$child eval {support_id properties -prefix P -short}]
+    ::ttrek::web::adapters::enter_layout $child
+    list $before $call [$child eval {info commands support_id}]
+} -cleanup {interp delete $child} -result {{} {broker support_id properties -prefix P -short} {}}
+
 test phases-1 {definitions and requests get their respective commands} -setup {
     set child [interp create -safe]
     ::ttrek::web::adapters::install $child {}
