@@ -82,7 +82,7 @@ proc ::ttrek::web::adapters::sample_service {args} {
 }
 
 # Use the same signatures, argument checks and URL construction as hosted requests.
-proc ::ttrek::web::adapters::samples {catalog mounts method user {permission {}} {groups {}}} {
+proc ::ttrek::web::adapters::samples {catalog mounts method user {permission {}} {groups {}} {capabilities {}}} {
     set commands {}
     set writer {}
     if {$method eq "POST" && [dict exists $user id] && $permission eq "groups.manage"} {
@@ -93,8 +93,11 @@ proc ::ttrek::web::adapters::samples {catalog mounts method user {permission {}}
         dict set commands csrf [list ::ttrek::web::core::safe_interp_csrf [list ::ttrek::web::adapters::sample_csrf $user] {} {}]
     }
     set allowed [expr {$method eq "POST" && [dict exists $user id]}]
-    bind commands $catalog $mounts ttrek-web-payments [list expr true] \
-        [expr {$allowed && $permission eq "payments.publish" ? "catalog_admin" : ($method eq "GET" && [dict exists $user id] ? "account_read" : $allowed)}] ::ttrek::web::adapters::sample_payment
+    set access [expr {$allowed && $permission eq "payments.publish" ? "catalog_admin" : ($method eq "GET" && [dict exists $user id] ? "account_read" : $allowed)}]
+    if {$allowed && "checkout_submit" in $capabilities} {
+        set access [dict create access $access checkout_actions checkout_submit]
+    }
+    bind commands $catalog $mounts ttrek-web-payments [list expr true] $access ::ttrek::web::adapters::sample_payment
     set services {}
     foreach key [dict keys $mounts] {
         set package [lindex [split $key @] 0]
@@ -162,11 +165,59 @@ proc ::ttrek::web::adapters::sample_membership {groups operation group uid} {
     return {}
 }
 
-# Supply checkout results while validating generated handlers.
+# A disposable checkout used for handler validation without a provider connection.
+proc ::ttrek::web::adapters::sample_checkout {id operation args} {
+    set terms {amount 100 currency usd credits 0}
+    set mode payment
+    set title "Order payment"
+    switch -- $operation {
+        order_checkout {dict set terms amount [lindex $args 0]; dict set terms currency [lindex $args 1]}
+        offer_checkout {set title [lindex $args 0]}
+        setup_checkout {
+            set title "Save a payment method"
+            set terms {currency usd usage off_session}
+            set mode setup
+        }
+    }
+    dict create id $id mode $mode title $title terms $terms fields postal_code \
+        allowed_payment_methods card link_wallet never publishable_key pk_test_sample
+}
+
+proc ::ttrek::web::adapters::sample_confirmation {flow card {cards {}}} {
+    set mode [expr {[dict get $flow mode] eq "setup" ? "setup" : "payment"}]
+    set result [dict create mode $mode client_secret sample_secret]
+    if {$card ne {}} {
+        if {$mode eq "setup"} {throw {TTREK DATA 400} "Saved-card selection is unavailable for this checkout."}
+        if {$card ni [lmap choice $cards {dict get $choice id}]} {throw {TTREK DATA 404} "Saved card unavailable."}
+        dict set result payment_method pm_sample
+    }
+    return $result
+}
+
 proc ::ttrek::web::adapters::sample_payment {operation args} {
+    if {$operation in {catalog saved_cards}} {return {}}
+    set reservations {order_checkout offer_checkout setup_checkout}
+    if {$operation in $reservations} {
+        return [dict create id [format "checkout_%027d" [lsearch -exact $reservations $operation]]]
+    }
+    if {$operation in {checkout_submit checkout_details}} {
+        set id [lindex $args 0]
+        foreach reserve $reservations {
+            if {$id eq [dict get [sample_payment $reserve] id]} {
+                set flow [sample_checkout $id $reserve 100 usd]
+                if {$operation eq "checkout_submit"} {return [sample_confirmation $flow [lindex $args 1]]}
+                return $flow
+            }
+        }
+        throw {TTREK DATA 404} "Unknown checkout"
+    }
+    if {$operation eq "billing_summary"} {
+        set result [dict create support_id ACCT-100-000-001 sections {}]
+        if {[lindex $args 0] eq "history_only"} {return $result}
+        return [dict merge $result {groups {} scheduled {} switches {} balance 0 enabled 0 minimum 0 notice {} agreement {} cancellation_modes period_end automatic 0 switch_mode immediate recover 0 publishable_key {}}]
+    }
     if {$operation eq "group_status"} {return [dict create state available]}
     if {$operation eq "create_offer"} {return [dict create product_id prod_sample price_id price_sample lookup_key [lindex $args 0]]}
-    if {$operation eq "order_checkout"} {return [dict create id checkout_000000000000000000000000000]}
     if {$operation eq "close_checkout"} {return canceled}
     return unbound
 }
