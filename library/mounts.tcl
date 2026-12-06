@@ -60,6 +60,9 @@ proc ::ttrek::web::adapters::bind {commandsVar catalog mounts package args} {
         set args [lreplace $args end end $instances]
     }
     dict set commands $name [list $target $prefix {*}$args]
+    if {$package eq "ttrek-web-address-book"} {
+        dict set commands address_book_picker [list $target $prefix {*}$args picker]
+    }
 }
 
 # Bind every package represented by the host's per-instance services.
