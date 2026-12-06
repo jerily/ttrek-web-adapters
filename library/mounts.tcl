@@ -85,13 +85,13 @@ proc ::ttrek::web::adapters::sample_service {args} {
 }
 
 # Use the same signatures, argument checks and URL construction as hosted requests.
-proc ::ttrek::web::adapters::samples {catalog mounts method user {permission {}} {groups {}} {capabilities {}}} {
+proc ::ttrek::web::adapters::samples {catalog mounts method user {permission {}} {groups {}} {capabilities {}} {googleAvailable false}} {
     set commands {}
     set writer {}
     if {$method eq "POST" && [dict exists $user id] && $permission eq "groups.manage"} {
         set writer [list ::ttrek::web::adapters::sample_membership $groups]
     }
-    bind commands $catalog $mounts ttrek-web-user [dict create google_login [list expr true] permissions [list $permission] membership $writer]
+    bind commands $catalog $mounts ttrek-web-user [dict create google_login [list string is true -strict $googleAvailable] permissions [list $permission] membership $writer]
     if {[dict exists $mounts ttrek-web-user]} {
         dict set commands csrf [list ::ttrek::web::core::safe_interp_csrf [list ::ttrek::web::adapters::sample_csrf $user] {} {}]
     }
