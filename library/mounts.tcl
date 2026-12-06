@@ -198,6 +198,7 @@ proc ::ttrek::web::adapters::sample_confirmation {flow card {cards {}}} {
 }
 
 proc ::ttrek::web::adapters::sample_payment {operation args} {
+    if {$operation eq "update_card_expiry"} {throw {TTREK DATA 404} "Saved card unavailable."}
     if {$operation in {catalog saved_cards}} {return {}}
     set reservations {order_checkout offer_checkout setup_checkout}
     if {$operation in $reservations} {
