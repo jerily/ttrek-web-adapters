@@ -1,7 +1,7 @@
 PREFIX ?= /usr/local
 TCLSH ?= tclsh9.1
 DESTDIR ?=
-PACKAGE_DIR = $(DESTDIR)$(PREFIX)/lib/ttrek-web-adapters0.1.29
+PACKAGE_DIR = $(DESTDIR)$(PREFIX)/lib/ttrek-web-adapters0.1.30
 
 .PHONY: all install test
 all:

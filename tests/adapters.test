@@ -298,6 +298,16 @@ test layout-inheritance {a page uses its closest registered master and ignores i
     list [dict get $pages one/page.jinja] [dict get $pages two/page.jinja] [dict get $pages escaped.jinja] [dict exists $pages snippet.jinja]
 } -result {::app::local ::app::base ::app::base 0}
 
+test layout-base-partial {a native master can inherit the project's public base while package forms remain reserved} -body {
+    set templates [dict create layout-site.jinja {{% extends "layout-base.jinja" %}} layout-base.jinja {<main>App</main>}]
+    set native [dict create layout-base.jinja {Package default} form.html.jinja {Package form}]
+    set mount [::ttrek::web::adapters::layout_templates $templates layout-site.jinja $native]
+    dict set templates layout-site.jinja {{% include "form.html.jinja" %}}
+    dict set templates form.html.jinja {App form}
+    list [dict get $mount templates layout-base.jinja] \
+        [catch {::ttrek::web::adapters::layout_templates $templates layout-site.jinja $native} msg] $msg
+} -result {<main>App</main> 1 {Layout layout-site.jinja includes a reserved package template: form.html.jinja}}
+
 set failures $::tcltest::numTests(Failed)
 ::tcltest::cleanupTests
 exit [expr {$failures != 0}]

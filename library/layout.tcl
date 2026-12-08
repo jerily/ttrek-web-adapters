@@ -70,6 +70,8 @@ proc ::ttrek::web::adapters::layout_templates {templates name native} {
         set partials [dict remove [dict filter $templates key {*}[$environment loaded]] $name]
     } finally {$environment destroy}
     foreach partial [dict keys $partials] {
+        # A site master may itself extend the shared application base.
+        if {$partial eq "layout-base.jinja"} continue
         if {$partial in {widgets.jinja icons.jinja i18n-edit.jinja page-assets.jinja} && [dict getdef $native $partial {}] eq [dict get $partials $partial]} continue
         if {[dict exists $native $partial]} {error "Layout $name includes a reserved package template: $partial"}
     }
