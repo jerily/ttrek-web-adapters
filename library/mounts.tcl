@@ -91,7 +91,11 @@ proc ::ttrek::web::adapters::samples {catalog mounts method user {permission {}}
     if {$method eq "POST" && [dict exists $user id] && $permission eq "groups.manage"} {
         set writer [list ::ttrek::web::adapters::sample_membership $groups]
     }
-    bind commands $catalog $mounts ttrek-web-user [dict create google_login [list string is true -strict $googleAvailable] permissions [list $permission] membership $writer]
+    set accountContext [dict create google_login [list string is true -strict $googleAvailable] permissions [list $permission] membership $writer]
+    if {[dict exists $user id]} {
+        dict set accountContext public_profile [list apply {{uid} {return {display_name Member}}}]
+    }
+    bind commands $catalog $mounts ttrek-web-user $accountContext
     if {[dict exists $mounts ttrek-web-user]} {
         dict set commands csrf [list ::ttrek::web::core::safe_interp_csrf [list ::ttrek::web::adapters::sample_csrf $user] {} {}]
     }
