@@ -93,6 +93,13 @@ proc ::ttrek::web::adapters::samples {catalog mounts method user {permission {}}
     }
     set accountContext [dict create google_login [list string is true -strict $googleAvailable] permissions [list $permission] membership $writer]
     if {[dict exists $user id]} {
+        if {$permission eq "groups.permissions.manage"} {
+            dict set accountContext list_groups [list lsort [dict keys $groups]]
+            if {$method eq "POST"} {dict set accountContext manage_named_group [list apply {{op group} {return $group}}]}
+        }
+        if {$method eq "POST" && [dict exists $mounts ttrek-web-team]} {
+            dict set accountContext create_workspace_group [list apply {{workspace} {return workspace_sample}}]
+        }
         dict set accountContext public_profile [list apply {{uid} {return {display_name Member}}}]
     }
     bind commands $catalog $mounts ttrek-web-user $accountContext
