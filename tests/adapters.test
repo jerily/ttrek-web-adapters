@@ -138,6 +138,15 @@ test templates-1 {each interpreter renders with its own template dictionary} -bo
     } finally {interp delete $first; interp delete $second}
 } -result {{200 text/html one} {200 text/html two}}
 
+test persist-coalesce {handlers can build a COALESCE node with the restricted command} -setup {
+    set child [interp create -safe]
+    ::ttrek::web::adapters::install $child {}
+} -body {
+    $child eval {
+        expr {[persist db_coalesce [persist db_col title] [persist db_null]] eq [persist db_expr {COALESCE(title, NULL)}]}
+    }
+} -cleanup {interp delete $child} -result 1
+
 test persist-fulltext {handlers can build the same search nodes as parsed expressions} -setup {
     set child [interp create -safe]
     ::ttrek::web::adapters::install $child {}
