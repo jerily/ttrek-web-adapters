@@ -1,0 +1,433 @@
+package require tcltest
+package require ttrek-web-adapters 0.3.1
+namespace import ::tcltest::test
+
+test support-id-binding {only a running handler can invoke the support ID broker} -setup {
+    set child [interp create -safe]
+    ::ttrek::web::adapters::install $child {}
+} -body {
+    set before [$child eval {info commands support_id}]
+    ::ttrek::web::adapters::bind_request $child [list ::list broker] {}
+    set call [$child eval {support_id properties -prefix P -short}]
+    ::ttrek::web::adapters::enter_layout $child
+    list $before $call [$child eval {info commands support_id}]
+} -cleanup {interp delete $child} -result {{} {broker support_id properties -prefix P -short} {}}
+
+test phases-1 {definitions and requests get their respective commands} -setup {
+    set child [interp create -safe]
+    ::ttrek::web::adapters::install $child {}
+} -body {
+    set before [$child eval {
+        list [info commands public_id] [info commands ::persist::db_execute] [info commands accounts] [info commands payments] [dict size [persist db_select users]]
+    }]
+    set fixed {provider with spaces}
+    ::ttrek::web::adapters::bind_request $child [list ::list db] [dict create accounts [list ::list $fixed]]
+    list [lrange $before 0 3] [expr {[lindex $before 4] > 0}] [$child eval {
+        list [info commands public_id] [persist db_dialect] [accounts {one argument}] [info commands payments]
+    }]
+} -cleanup {interp delete $child} -result {{{} {} {} {}} 1 {public_id {db db_dialect} {{provider with spaces} {one argument}} {}}}
+
+test layout-data-packs {a writable route can apply a preset but its inline layout only reads packs and image URLs} -setup {
+    set child [interp create -safe]
+    set templates [dict create page.jinja {{{ layout.image }} {{ layout.data }} {{ layout.denied }}}]
+    ::ttrek::web::adapters::install $child $templates
+    set calls {}
+    set pack [list apply {{op args} {lappend ::calls [list $op {*}$args]; return $op}}]
+    ::ttrek::web::adapters::bind_request $child ::list [dict create pack $pack]
+    interp alias $child ::cdn {} apply {{op key width} {return "/images/$key/$width.webp"}}
+    $child eval {
+        namespace eval ::app {}
+        proc ::app::page {request params user} {
+            pack apply starter
+            render page.jinja {}
+        }
+        proc ::app::layout {request params user} {
+            catch {pack apply starter} denied options
+            set reads [list [pack list regions countries 0 1] [pack lookup regions countries code CY] \
+                [pack presets chart] [pack preview starter chart]]
+            dict create fields [dict create data [list S [join $reads ,]] image [list S [cdn get_image_url hero 16]] \
+                denied [list S [lindex [dict get $options -errorcode] 2]]]
+        }
+    }
+} -body {
+    set page [::ttrek::web::adapters::invoke_page $child $templates {page.jinja ::app::layout} ::app::page {method POST} {} {id owner}]
+    list [lindex $page 2] $calls
+} -cleanup {interp delete $child} -result {{/images/hero/16.webp list,lookup,presets,preview 403} {{apply starter} {list regions countries 0 1} {lookup regions countries code CY} {presets chart} {preview starter chart}}}
+
+test json-conversions {a safe handler can read and round-trip JSON without a mount} -setup {
+    set child [interp create -safe]
+    ::ttrek::web::adapters::install $child {}
+} -body {
+    $child eval {
+        set text {{"values":["café🌷\n",false,0,null,"",[],{}]}}
+        set node [json json_to_typed $text]
+        list [dict get [json json_to_simple $text] values] $node \
+            [expr {[json typed_to_json $node] eq $text}] [info commands ::tjson::*]
+    }
+} -cleanup {interp delete $child} -result [list [list "café🌷\n" 0 0 {} {} {} {}] \
+    [list M [dict create values [list L [list [list S "café🌷\n"] {BOOL 0} {N 0} {N null} {S {}} {L {}} {M {}}]]]] 1 {}]
+
+test json-subcommands {only the three exact unary conversions are exposed} -setup {
+    set child [interp create -safe]
+    ::ttrek::web::adapters::install $child {}
+} -body {
+    $child eval {
+        lmap words {{json parse null} {json json_to_t null} {json json_to_simple} {json typed_to_json {N 1} extra}
+                    {json json_to_typed -maxdepth 64 null}} {
+            catch $words
+        }
+    }
+} -cleanup {interp delete $child} -result {1 1 1 1 1}
+
+test markdown-render {rendering policies are local to each call in an unmounted safe child} -setup {
+    set child [interp create -safe]
+    ::ttrek::web::adapters::install $child {}
+} -body {
+    $child eval {
+        set table "| A | B |\n| - | - |\n| x | y |"
+        set image {![Map][ref]
+
+[ref]: guides/map.png}
+        list [markdown render_to_html {}] [markdown render_to_html {# Hi}] \
+            [string match *<table>* [markdown render_to_html $table]] \
+            [string match *<table>* [markdown render_to_html $table -tables false]] \
+            [markdown render_to_html $image -images /media/wiki] \
+            [markdown render_to_html $image -images on] [markdown render_to_html $image] \
+            [info commands ::cmark_gfm::*]
+    }
+} -cleanup {interp delete $child} -result [list {} "<h1>Hi</h1>\n" 1 0 \
+    "<p><img src=\"/media/wiki/guides/map.png\" alt=\"Map\" /></p>\n" \
+    "<p><img src=\"guides/map.png\" alt=\"Map\" /></p>\n" "<p></p>\n" {}]
+
+test markdown-restrictions {roots constrain parsed images and options are exact} -setup {
+    set child [interp create -safe]
+    ::ttrek::web::adapters::install $child {}
+} -body {
+    $child eval {
+        foreach url {../x /x //example.org/x https://example.org/x %2e%2e/x a//x x?q=1} {
+            set source [format {![a](%s)} $url]
+            if {[string match *<img* [markdown render_to_html $source -images /assets]]} {error $url}
+        }
+        set html [markdown render_to_html {<script>ignored</script>
+
+[link](javascript:test)} -images on]
+        list [string match *<script>* $html] [string match *javascript:* $html] \
+            [lmap args {{html x} {render_to_html} {render_to_html x -tables} {render_to_html x -tables maybe}
+                        {render_to_html x -images //remote} {render_to_html x -images /a/../b}
+                        {render_to_html x -unsafe true}} {catch {markdown {*}$args}}]
+    }
+} -cleanup {interp delete $child} -result {0 0 {1 1 1 1 1 1 1}}
+
+test http-bindings {only account-backed HTTP requests acquire the core CSRF command} -body {
+    set request {method POST path /settings}
+    set context {addr 127.0.0.1}
+    set bindings {other command}
+    ::ttrek::web::adapters::bind_http bindings {} $request $context
+    set public $bindings
+    ::ttrek::web::adapters::bind_http bindings {account mount} $request $context
+    list $public [dict get $bindings other] [dict get $bindings csrf]
+} -result {{other command} command {::ttrek::web::core::safe_interp_csrf {::ttrek::web::user::csrf {account mount}} {method POST path /settings} {addr 127.0.0.1}}}
+
+test templates-1 {each interpreter renders with its own template dictionary} -body {
+    set first [interp create -safe]
+    set second [interp create -safe]
+    try {
+        ::ttrek::web::adapters::install $first {greet one}
+        ::ttrek::web::adapters::install $second {greet two}
+        list [$first eval {render greet {}}] [$second eval {render greet {}}]
+    } finally {interp delete $first; interp delete $second}
+} -result {{200 text/html one} {200 text/html two}}
+
+test persist-coalesce {handlers can build a COALESCE node with the restricted command} -setup {
+    set child [interp create -safe]
+    ::ttrek::web::adapters::install $child {}
+} -body {
+    $child eval {
+        expr {[persist db_coalesce [persist db_col title] [persist db_null]] eq [persist db_expr {COALESCE(title, NULL)}]}
+    }
+} -cleanup {interp delete $child} -result 1
+
+test persist-cte {handlers can compile standard and recursive CTEs} -setup {
+    set child [interp create -safe]
+    ::ttrek::web::adapters::install $child {}
+} -body {
+    $child eval {
+        set seed [persist db_select -expr {1}]
+        set read [persist db_select numbers -columns n]
+        set cte [persist db_cte numbers $seed -columns {n}]
+        set standard [persist db_with $read [list $cte]]
+        set step [persist db_where [persist db_select numbers -expr {n + 1}] -expr {n < 3}]
+        set cte [persist db_cte numbers [persist db_union $seed $step -all] -columns {n}]
+        set recursive [persist db_with $read [list $cte] -recursive]
+        list [dict get [persist db_compile $standard] sql] [dict get [persist db_compile $recursive] sql]
+    }
+} -cleanup {interp delete $child} -result [list \
+    {WITH "numbers" ("n") AS (SELECT :p1) SELECT "n" FROM "numbers"} \
+    {WITH RECURSIVE "numbers" ("n") AS (SELECT :p1 UNION ALL SELECT ("n" + :p2) FROM "numbers" WHERE ("n" < :p3)) SELECT "n" FROM "numbers"}]
+
+test persist-fulltext {handlers can build the same search nodes as parsed expressions} -setup {
+    set child [interp create -safe]
+    ::ttrek::web::adapters::install $child {}
+} -body {
+    $child eval {
+        set field [persist db_col search -table p]
+        set query [persist db_param q]
+        list [expr {[persist db_match $field $query] eq [persist db_expr {p.search MATCH :q}]}] \
+            [expr {[persist db_match_score $field $query] eq [persist db_expr {MATCH_SCORE(p.search, :q)}]}]
+    }
+} -cleanup {interp delete $child} -result {1 1}
+
+test widget-discovery {a mounted package's own metadata supplies the public names and access} -setup {
+    package require ttrek-web-core 0.3.0
+    set fixture [::tcltest::makeDirectory widget-metadata]
+    ::tcltest::makeFile {{
+        "format":"ttrek-web-app/1", "package":"garden-store", "summary":"Garden plots.",
+        "mount":{"command":"::garden::mount","prefix":{"option":"-prefix","default":"/plots","allowRoot":false},"docs":"readme.md"},
+        "inputs":{}, "router":{"engine":"tpathexp","strict":true}, "routerMiddleware":[], "routes":[],
+        "widgets":{"namespace":"garden","elements":{"beds":{"template":"beds.jinja","prepare":["::garden::beds"],
+                                                             "access":{"permission":"beds.read"}}}}
+    }} app.json $fixture
+    ::ttrek::web::core::register garden-store $fixture
+} -body {
+    set trusted {garden-store {requires {} description {Garden plots}}}
+    set mounts {garden-store /plots}
+    set results {}
+    foreach permission {{} beds.read} {
+        set commands [::ttrek::web::adapters::samples $trusted $mounts GET {id member} $permission]
+        set plan [{*}[dict get $commands widget] collect garden/beds]
+        set fields [{*}[dict get $commands -widget-page] $plan]
+        lappend results [lindex [dict get $fields widget_order] 1]
+    }
+    list [dict keys [::ttrek::web::adapters::widget_catalog $trusted $mounts]] $results \
+        [dict exists [::ttrek::web::adapters::samples $trusted {} GET {}] widget] \
+        [catch {::ttrek::web::adapters::widget_catalog {} $mounts} message] $message [info commands ::garden::beds]
+} -cleanup {::tcltest::removeDirectory $fixture} \
+    -result {{icons/inline garden/beds} {{} {{S garden/beds}}} 1 1 {untrusted mount package: garden-store} {}}
+
+
+namespace eval ::nursery_fixture {}
+
+# Select a host-bound nursery by instance and enforce the owner supplied at bind time.
+proc ::nursery_fixture::safe_interp_nursery {prefix owner services instance} {
+    if {$owner eq {}} {error "Sign in"}
+    if {![dict exists $services $instance]} {error "Unknown nursery"}
+    return [{*}[dict get $services $instance] $owner]
+}
+
+proc ::nursery_fixture::safe_interp_counter {args} {return $args}
+
+test bind-instances {only trusted mounted instances with services reach a safe child and singletons keep their original arguments} -setup {
+    package require ttrek-web-core 0.3.0
+    set fixture [::tcltest::makeDirectory nursery-bindings]
+    foreach {package name target binding} {
+        nursery-store nursery ::nursery_fixture::safe_interp_nursery {,"binding":"instances"}
+        nursery-counter counter ::nursery_fixture::safe_interp_counter {}
+    } {
+        set location [file join $fixture $package]
+        file mkdir $location
+        ::tcltest::makeFile [string map [list PACKAGE $package COMMAND $name TARGET $target BINDING $binding] {{
+            "format":"ttrek-web-app/1", "package":"PACKAGE", "summary":"Test provider.",
+            "mount":{"command":"::nursery_fixture::mount","prefix":{"option":"-prefix","default":"/nursery","allowRoot":false},
+                     "docs":"readme.md"},
+            "safeInterp":{"command":"COMMAND","target":"TARGET"BINDING},
+            "inputs":{}, "router":{"engine":"tpathexp","strict":true}, "routerMiddleware":[], "routes":[]
+        }}] app.json $location
+        ::ttrek::web::core::register $package $location
+        package provide ${package}::handler 1.0
+    }
+    set child [interp create -safe]
+    ::ttrek::web::adapters::install $child {}
+} -body {
+    set catalog {nursery-store true nursery-counter true}
+    set mounts {nursery-store /beds nursery-store@orchard /trees nursery-store@empty /empty nursery-counter /count}
+    set services {nursery-store {::list north} nursery-store@orchard {::list south} nursery-store@hidden {::list secret}
+                  nursery-counter {::list wrong}}
+    set commands {}
+    ::ttrek::web::adapters::bind commands $catalog $mounts nursery-counter fixed
+    ::ttrek::web::adapters::bind_instances commands $catalog $mounts $services {garden member}
+    ::ttrek::web::adapters::bind_request $child ::list $commands
+    set result [$child eval {
+        list [nursery default] [nursery orchard] [catch {nursery hidden}] [catch {nursery empty}] \
+            [catch {nursery nursery-counter}] [counter rows]
+    }]
+    set commands {}
+    ::ttrek::web::adapters::bind_instances commands $catalog $mounts $services {}
+    ::ttrek::web::adapters::bind_request $child ::list $commands
+    lappend result [$child eval {catch {nursery orchard} message; set message}]
+    lappend result [catch {::ttrek::web::adapters::bind_instances commands {} $mounts $services owner} message] $message
+} -cleanup {
+    interp delete $child
+    ::tcltest::removeDirectory $fixture
+} -result {{north {garden member}} {south {garden member}} 1 1 1 {/count fixed rows} {Sign in} 1 {untrusted mount package: nursery-store}}
+
+test asset-commands {named references keep order and can change file type} -body {
+    set assets [::ttrek::web::adapters::PageAssets new]
+    try {
+        $assets change add base /style.css
+        $assets change add a /first.js module
+        $assets change add b /b.js
+        $assets change update a /v2/a.js
+        $assets change add a /v2/a.js module
+        $assets change add extra /extra.js
+        $assets change update extra /dark.css
+        $assets change add temporary /temporary.css
+        $assets change remove temporary
+        $assets change remove temporary
+        $assets change add editor /editor.mjs
+        set fields [dict get [$assets contribution {}] fields]
+        ::tjson::typed_to_simple [list M $fields]
+    } finally {$assets destroy}
+} -result {css {{name base url /style.css} {name extra url /dark.css}} js {{name a url /v2/a.js module 1} {name b url /b.js module 0} {name editor url /editor.mjs module 1}}}
+
+test asset-errors {invalid edits leave the registered reference intact} -body {
+    set assets [::ttrek::web::adapters::PageAssets new]
+    try {
+        $assets change add a /a.js
+        foreach args {{add a /other.js} {update absent /b.js} {update a //offsite/b.js}
+            {update a /dir/../b.js} {update a /pic.png} {update a /b.css module}
+            {update a /b.js unknown} {update a {data:text/javascript,test}}} {
+            if {![catch {$assets change {*}$args}]} {error "Accepted $args"}
+        }
+        set scripts [::tjson::typed_to_simple [dict get [$assets contribution {}] fields js]]
+        dict get [lindex $scripts 0] url
+    } finally {$assets destroy}
+} -result /a.js
+
+test asset-bundle {resolve is lazy and native and generated contributions share URLs} -body {
+    set assets [::ttrek::web::adapters::PageAssets new {} {markdown-editor}]
+    try {
+        set bundle [$assets change resolve markdown-editor]
+        set empty [$assets empty]
+        $assets change add theme /theme.css
+        $assets change use markdown-editor
+        $assets change use markdown-editor
+        set fields [dict get [$assets contribution {}] fields]
+        set native [::ttrek::web::core::page_bundle [dict create layout [list M $fields]] markdown-editor]
+        set layout [dict get [::tjson::typed_to_simple [list M $native]] layout]
+        $assets change remove markdown-editor
+        set removed [::tjson::typed_to_simple [list M [dict get [$assets contribution {}] fields]]]
+        list $empty [catch {$assets change use stripe-js}] [catch {$assets change resolve stripe-js}] \
+            [expr {[lmap item [dict get $layout css] {dict get $item url}] eq [list /theme.css {*}[dict get $bundle css]]}] \
+            [expr {[lmap item [dict get $layout js] {list [dict get $item url] [dict get $item module]}] eq [list [list [dict get $bundle module] 1]]}] \
+            $removed
+    } finally {$assets destroy}
+} -result {1 1 1 1 1 {css {{name theme url /theme.css}} js {}}}
+
+test layout-inheritance {a page uses its closest registered master and ignores includes and quoted tags} -body {
+    set templates [dict create layout-base.jinja {base} \
+        one/layout-local.jinja {{% extends "layout-base.jinja" %}} \
+        one/page.jinja {{# {% extends "layout-base.jinja" %} #}{%- extends 'one/layout-local.jinja' -%}} \
+        two/layout-local.jinja {{% block title %}Other{% endblock %}{% extends "layout-base.jinja" %}} \
+        two/page.jinja {{% extends "two/layout-local.jinja" %}} \
+        escaped.jinja {{% extends "\tlayout-base.jinja" %}} \
+        snippet.jinja {{% include "layout-base.jinja" %}{{ "{% extends 'layout-base.jinja' %}" }}}]
+    set pages [::ttrek::web::adapters::layout_pages {layout-base.jinja ::app::base one/layout-local.jinja ::app::local} $templates]
+    list [dict get $pages one/page.jinja] [dict get $pages two/page.jinja] [dict get $pages escaped.jinja] [dict exists $pages snippet.jinja]
+} -result {::app::local ::app::base ::app::base 0}
+
+test editor-layout {site layouts can expose either content or body to native editor pages} -body {
+    set page {{% extends "layout-page.html.jinja" %}{% block body %}Editor{% endblock %}}
+    set result {}
+    foreach blocks {
+        {{% block content %}{% endblock %}}
+        {{% block body %}{% endblock %}}
+        {{% block content %}{% endblock %}{%- block body -%}{% endblock %}}
+    } {
+        set base "<main>{% include 'nav.jinja' %}$blocks</main>"
+        set templates [dict create layout-base.jinja $base nav.jinja Nav unused.jinja Other]
+        set layout [::ttrek::web::adapters::editor_layout $templates layout-base.jinja {}]
+        set available [dict get $layout templates]
+        dict set available layout-page.html.jinja [dict get $layout master_template]
+        lappend result [dict exists $available unused.jinja] [::jinja2::render $page {{}} -templates $available -path index.jinja]
+    }
+    set result
+} -result {0 <main>NavEditor</main> 0 <main>NavEditor</main> 0 <main>NavEditor</main>}
+
+test layout-base-partial {a native master can inherit the project's public base while package forms remain reserved} -body {
+    set templates [dict create layout-site.jinja {{% extends "layout-base.jinja" %}} layout-base.jinja {<main>App</main>}]
+    set native [dict create layout-base.jinja {Package default} form.html.jinja {Package form}]
+    set mount [::ttrek::web::adapters::layout_templates $templates layout-site.jinja $native]
+    dict set templates layout-site.jinja {{% include "form.html.jinja" %}}
+    dict set templates form.html.jinja {App form}
+    list [dict get $mount templates layout-base.jinja] \
+        [catch {::ttrek::web::adapters::layout_templates $templates layout-site.jinja $native} msg] $msg
+} -result {<main>App</main> 1 {Layout layout-site.jinja includes a reserved package template: form.html.jinja}}
+
+test cache-scope {only handler code receives the host's immutable scoped command} -setup {
+    set child [interp create -safe]
+    ::ttrek::web::adapters::install $child {}
+} -body {
+    set before [$child eval {info commands cache}]
+    set binding [::ttrek::web::adapters::cache_binding list 42]
+    ::ttrek::web::adapters::bind_request $child list [dict create cache $binding]
+    set call [$child eval {cache hget {some key} field}]
+    ::ttrek::web::adapters::enter_layout $child
+    list $before $call [$child eval {info commands cache}]
+} -cleanup {interp delete $child} -result {{} {HGET {1a:a:some key} field} {}}
+
+test cache-id {canonical compact positive bigint IDs and separate host scopes} -body {
+    list [::ttrek::web::adapters::encode_app_id 9223372036854775807] \
+        [lmap id {01 -1 9223372036854775808 {} *} {catch {::ttrek::web::adapters::cache_binding list $id}}] \
+        [lmap scope {a m r} {{*}[::ttrek::web::adapters::cache_binding list 32 $scope] get key}]
+} -result {7zzzzzzzzzzzz {1 1 1 1 1} {{GET 10:a:key} {GET 10:m:key} {GET 10:r:key}}}
+
+test cache-grammar {rewrite keys including destinations, patterns and stream groups, leaving values alone} -body {
+    lmap cmd {{mset x a y b} {rename x y} {bitop OR out left right} {zunionstore out 2 x y weights 1 2}
+              {xreadgroup group g c count 2 streams x y > >} {xgroup create stream group $}
+              {scan 0 COUNT 10 match x*} {sort x by weight:* get # GET data:* store out}
+              {georadius geo 0 0 1 km count 5 STOREDIST out}} {
+        ::ttrek::web::adapters::cache_plan p: {*}$cmd
+    }
+} -result [list {MSET p:x a p:y b} {RENAME p:x p:y} {BITOP OR p:out p:left p:right} \
+    {ZUNIONSTORE p:out 2 p:x p:y weights 1 2} {XREADGROUP group g c count 2 streams p:x p:y > >} \
+    {XGROUP CREATE p:stream group {$}} {SCAN 0 MATCH p:x* COUNT 10} \
+    {SORT p:x by p:weight:* get # GET p:data:* store p:out} {GEORADIUS p:geo 0 0 1 km count 5 STOREDIST p:out}]
+
+test cache-denied {reject invalid shapes, commands outside the data plane and blocking reads before dispatch} -body {
+    foreach cmd {{raw GET x} {flushall} {select 1} {eval script 0} {script load script} {client list}
+                 {multi} {publish foo bar} {blpop x 0} {xread block 1 streams x $} {xgroup_create x g 0}
+                 {copy a b db 1} {scan 0 MATCH} {zunion 3 a b} {sort x store} {hset x missing} {mset x y z}} {
+        if {![catch {::ttrek::web::adapters::sample_cache {*}$cmd} msg options] ||
+            [dict get $options -errorcode] ne {TTREK DATA 400}} {error "Unexpected result for $cmd"}
+    }
+} -result {}
+
+test cache-error {backend messages stay private} -body {
+    set cache [::ttrek::web::adapters::cache_binding {error secret} 1]
+    catch {{*}$cache get x} msg options
+    list $msg [dict get $options -errorcode]
+} -result {{Cache unavailable} {TTREK DATA 503}}
+
+test middleware-sandbox {the mount and callbacks have no access to the parent or to previous invocations} -setup {
+    set ::ttrek::web::adapters::middlewareModules [dict create reqmon {
+        proc ::app::mount {} {
+            set ::previous 1
+            cache get key
+        }
+        proc ::app::leave {} {
+            list [info exists ::previous] [info commands open] [info commands exec] [info commands interp] \
+                [info commands package] [info commands valkey] [info commands cache] [info commands json]
+        }
+    }]
+} -body {
+    set broker [::ttrek::web::adapters::cache_binding list 42 m]
+    lmap callback {mount leave} {::ttrek::web::adapters::middleware_call reqmon $broker {} $callback}
+} -cleanup {unset ::ttrek::web::adapters::middlewareModules} -result {{GET 1a:m:key} {0 {} {} {} {} {} cache json}}
+
+test cdn-page-assets {a local route can resolve to a trusted CDN URL without permitting arbitrary URLs} -body {
+    set packages {ttrek-web-files {version 0.2.6 files assets/picker.js}}
+    set context [::ttrek::web::cdn::context {} {ttrek-web-files@photos /photos} $packages https://assets.test]
+    ::ttrek::web::cdn::with_context $context {
+        set assets [::ttrek::web::adapters::PageAssets new]
+        try {
+            $assets change add picker /photos/_assets/picker.js module
+            set js [dict get [$assets contribution {}] fields js]
+            set entry [lindex $js 1 0 1]
+            list [dict get $entry url] [dict get $entry module] \
+                [catch {$assets change update picker https://assets.test/foreign.js}]
+        } finally {$assets destroy}
+    }
+} -result {{S https://assets.test/v1/pkg/ttrek-web-files/0.2.6/assets/picker.js} {BOOL 1} 1}
+set failures $::tcltest::numTests(Failed)
+::tcltest::cleanupTests
+exit [expr {$failures != 0}]

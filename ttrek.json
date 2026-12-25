@@ -1,0 +1,37 @@
+{
+  "name": "ttrek-web-adapters",
+  "version": "0.3.1",
+  "license": "BSD-3-Clause",
+  "description": "Restricted Tcl commands for generated web handlers.",
+  "dependencies": {
+    "ttrek-web-i18n": "^0.2.1",
+    "cmark-gfm-tcl": "^0.1.2",
+    "tcl": "^9.1.0",
+    "twebserver": "^1.47.62",
+    "jinja2-tcl": "^0.2.0",
+    "thashlib": "^0.1.2",
+    "tjson": "^1.0.30",
+    "ksuid-tcl": "^1.0.5",
+    "tpersist": "^0.1.16",
+    "ttrek-web-core": "^0.3.3",
+    "ttrek-web-components": "^0.1.18",
+    "ttrek-web-widgets": "^0.2.1"
+  },
+  "build": {
+    "default": [
+      {
+        "cmd": "cd",
+        "dirname": "$SOURCE_DIR"
+      },
+      {
+        "cmd": "make_install",
+        "options": [
+          {
+            "name": "PREFIX",
+            "value": "$INSTALL_DIR"
+          }
+        ]
+      }
+    ]
+  }
+}
