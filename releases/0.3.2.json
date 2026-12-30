@@ -1,0 +1,6 @@
+{
+  "automaticUpdate": {
+    "from": "0.3.1",
+    "description": "Allow handlers to parse and encode CSV text in memory with fixed limits."
+  }
+}

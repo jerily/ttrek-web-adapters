@@ -38,9 +38,16 @@ Pass the list of declared catalog bundles as the last optional argument to `invo
 
 For HTTP handlers, call `::ttrek::web::adapters::bind_http mountBindings $auth $request $context` before `bind_request`. With an account mount, it registers the core `csrf issue` and `csrf verify $token` commands against that session. Pass an empty `auth` for an app without accounts. The generator gets its disposable CSRF provider from `::ttrek::web::adapters::samples`.
 
-The generator uses `::ttrek::web::adapters::install_clock` and `::ttrek::web::adapters::install_aliases` on its own safe child.
+The generator uses `::ttrek::web::adapters::install_clock`, `::ttrek::web::adapters::install_csv` and `::ttrek::web::adapters::install_aliases` on its own safe children.
 
 `install` also registers the core `json` command for every handler. [JSON command reference](https://github.com/jerily/ttrek.ai/blob/main/docs/json.md)
+
+Handlers can use `csv parse $text` and `csv encode $rows` without a mount.
+Both accept `-delimiter` followed by a comma, tab, semicolon or pipe. The parent
+loads `tcsv` and exposes only in-memory operations. Layouts and middleware have
+no CSV binding. Parsing preserves strings and headers. Encoding quotes every
+field and ends records with CRLF. Each call accepts up to 1 MiB of input and
+output, 16,385 records, 64 fields per record, 262,144 cells and 64 KiB per field.
 
 Handlers can call `markdown render_to_html $source ?-tables boolean? ?-images on|off|/root?` without a mount. [Markdown reference](https://github.com/jerily/ttrek.ai/blob/main/docs/markdown.md)
 

@@ -1,8 +1,8 @@
-package require -exact ttrek-web-adapters::manifest 0.3.1
+package require -exact ttrek-web-adapters::manifest 0.3.2
 package require Tcl 9.1
 namespace eval ::ttrek::web::adapters {
     variable root [file dirname [file dirname [file normalize [info script]]]]
-    foreach module {clock response persist inspect cache middleware mounts page-assets layout} {
+    foreach module {clock csv response persist inspect cache middleware mounts page-assets layout} {
         source [file join $root library $module.tcl]
     }
     unset module
@@ -39,6 +39,12 @@ proc ::ttrek::web::adapters::install_aliases {child bindings} {
 
 # Prepare a fresh child for evaluating generated app definitions.
 proc ::ttrek::web::adapters::install {child templates} {
+    install_base $child $templates
+    install_csv $child
+}
+
+# Middleware shares the basic bindings without the handler's CSV command.
+proc ::ttrek::web::adapters::install_base {child templates} {
     if {![interp issafe $child]} {error "Expected a safe handler interpreter"}
     package require cmark_gfm 0.1.1
     package require jinja2 0.2.0
@@ -80,4 +86,4 @@ proc ::ttrek::web::adapters::bind_request {child persistBroker mountBindings {re
     install_aliases $child $bindings
 }
 
-package provide ttrek-web-adapters 0.3.1
+package provide ttrek-web-adapters 0.3.2

@@ -18,7 +18,7 @@ proc ::ttrek::web::adapters::middleware_call {name cache bindings callback args}
     variable middlewareModules
     set child [interp create -safe]
     try {
-        install $child {}
+        install_base $child {}
         interp recursionlimit $child 150
         interp limit $child command -value 500000
         interp limit $child time -seconds [expr {[::clock seconds] + 3}]

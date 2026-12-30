@@ -1,5 +1,5 @@
 package require tcltest
-package require ttrek-web-adapters 0.3.1
+package require ttrek-web-adapters 0.3.2
 namespace import ::tcltest::test
 
 test support-id-binding {only a running handler can invoke the support ID broker} -setup {
@@ -53,6 +53,32 @@ test layout-data-packs {a writable route can apply a preset but its inline layou
     set page [::ttrek::web::adapters::invoke_page $child $templates {page.jinja ::app::layout} ::app::page {method POST} {} {id owner}]
     list [lindex $page 2] $calls
 } -cleanup {interp delete $child} -result {{/images/hero/16.webp list,lookup,presets,preview 403} {{apply starter} {list regions countries 0 1} {lookup regions countries code CY} {presets chart} {preview starter chart}}}
+
+test csv-conversions {bounded conversions stay in the handler phase} -setup {
+    set child [interp create -safe]
+    ::ttrek::web::adapters::install $child {}
+} -body {
+    set result [$child eval {
+        set rows [csv parse "code,city\r\n001,\"Limassol, CY\""]
+        set invalid {}
+        foreach words {{csv par x} {csv read /etc/passwd} {csv parse} {csv parse x -channel stdin}
+                       {csv encode x -delimiter /} {csv parse x -delimiter , -delimiter |}
+                       {csv parse x -limit 0} {csv parse x -command puts} {csv encode x extra}} {
+            lappend invalid [catch $words]
+        }
+        list [lindex $rows 1] [expr {[csv parse [csv encode $rows -delimiter "\t"] -delimiter "\t"] eq $rows}] \
+            [info commands ::tcsv::*] [catch {csv parse [string repeat x 65537]}] $invalid
+    }]
+    ::ttrek::web::adapters::enter_layout $child
+    lappend result [$child eval {info commands csv}] [catch {::ttrek::web::adapters::install_csv {}}]
+} -cleanup {interp delete $child} -result {{001 {Limassol, CY}} 1 {} 1 {1 1 1 1 1 1 1 1 1} {} 1}
+
+test csv-middleware {middleware has no CSV binding} -setup {
+    set child [interp create -safe]
+} -body {
+    ::ttrek::web::adapters::install_base $child {}
+    $child eval {info commands csv}
+} -cleanup {interp delete $child} -result {}
 
 test json-conversions {a safe handler can read and round-trip JSON without a mount} -setup {
     set child [interp create -safe]
