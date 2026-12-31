@@ -1,6 +1,6 @@
 {
   "name": "ttrek-web-adapters",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "license": "BSD-3-Clause",
   "description": "Restricted Tcl commands for generated web handlers.",
   "dependencies": {
@@ -8,6 +8,7 @@
     "cmark-gfm-tcl": "^0.1.2",
     "tcl": "^9.1.0",
     "tcsv": "=0.1.0",
+    "tpdf": "=0.1.2",
     "twebserver": "^1.47.62",
     "jinja2-tcl": "^0.2.0",
     "thashlib": "^0.1.2",

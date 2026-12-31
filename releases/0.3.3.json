@@ -1,0 +1,6 @@
+{
+  "automaticUpdate": {
+    "from": "0.3.2",
+    "description": "Convert PDF bytes, text and Markdown in isolated, bounded handler calls."
+  }
+}

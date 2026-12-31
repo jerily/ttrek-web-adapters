@@ -1,8 +1,8 @@
-package require -exact ttrek-web-adapters::manifest 0.3.2
+package require -exact ttrek-web-adapters::manifest 0.3.3
 package require Tcl 9.1
 namespace eval ::ttrek::web::adapters {
     variable root [file dirname [file dirname [file normalize [info script]]]]
-    foreach module {clock csv response persist inspect cache middleware mounts page-assets layout} {
+    foreach module {clock csv pdf response persist inspect cache middleware mounts page-assets layout} {
         source [file join $root library $module.tcl]
     }
     unset module
@@ -76,6 +76,7 @@ proc ::ttrek::web::adapters::markdown {subcommand source args} {
 
 # The worker enables these operations after checking the loaded procedures.
 proc ::ttrek::web::adapters::bind_request {child persistBroker mountBindings {request {}} {user {}}} {
+    install_pdf $child
     set packages [dict getdef $mountBindings -route-packages {}]
     dict unset mountBindings -route-packages
     bind_route_packages $child mountBindings $packages $request $user
@@ -86,4 +87,4 @@ proc ::ttrek::web::adapters::bind_request {child persistBroker mountBindings {re
     install_aliases $child $bindings
 }
 
-package provide ttrek-web-adapters 0.3.2
+package provide ttrek-web-adapters 0.3.3

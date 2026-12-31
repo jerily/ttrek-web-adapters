@@ -1,5 +1,5 @@
 package require tcltest
-package require ttrek-web-adapters 0.3.2
+package require ttrek-web-adapters 0.3.3
 namespace import ::tcltest::test
 
 test support-id-binding {only a running handler can invoke the support ID broker} -setup {
@@ -454,6 +454,80 @@ test cdn-page-assets {a local route can resolve to a trusted CDN URL without per
         } finally {$assets destroy}
     }
 } -result {{S https://assets.test/v1/pkg/ttrek-web-files/0.2.6/assets/picker.js} {BOOL 1} 1}
+
+proc pdf_child {} {
+    set child [interp create -safe]
+    ::ttrek::web::adapters::install $child {}
+    ::ttrek::web::adapters::bind_request $child {} {}
+    return $child
+}
+
+test pdf-values {generate and read binary data without native commands in the safe interpreter} -body {
+    set child [pdf_child]
+    try {
+        $child eval {
+            set bytes [pdf from_markdown "# Report\n\n**Αθήνα**"]
+            set page [lindex [pdf to_text -pages -data $bytes] 0]
+            pdf metadata -data $bytes
+            pdf to_text -data $bytes
+            catch {pdf from_text more} why options
+            list [string range $bytes 0 4] [dict get $page page] [dict get $page status] [dict get $page text] \
+                [dict get $options -errorcode] [info commands ::tpdf::pdf]
+        }
+    } finally {interp delete $child}
+} -result [list %PDF- 1 ok "Report\nΑθήνα" {TTREK DATA 429} {}]
+
+test pdf-metadata {the worker validates generated pages and metadata} -body {
+    set child [pdf_child]
+    try {
+        $child eval {dict get [pdf metadata -data [pdf from_text {safe text}]] pages}
+    } finally {interp delete $child}
+} -result 1
+
+test pdf-commands {reject all filename forms, option tricks, invalid bytes and oversize sources} -body {
+    set results {}
+    foreach call {{to_text /etc/passwd} {metadata /tmp/x} {merge /tmp/x} {to_text -pages x} {to_text -d x}
+        {to_text -data x extra} {to_text -data -pages x} {to_text -data /etc/passwd} {from_text a b}} {
+        set child [pdf_child]
+        try {
+            catch {interp eval $child [list pdf {*}$call]} message options
+            lappend results [expr {[dict get $options -errorcode] eq {TTREK DATA 422} && [string first / $message] < 0}]
+            catch {$child eval {pdf from_text [string repeat é 262145]}} message options
+            lappend results [expr {[dict get $options -errorcode] eq {TTREK DATA 413}}]
+        } finally {interp delete $child}
+    }
+    lsort -unique $results
+} -result 1
+
+test pdf-budget {renamed aliases keep the request budget and deleting the child releases it} -body {
+    set child [pdf_child]
+    try {
+        set result [$child eval {
+            rename pdf convert
+            set codes {}
+            for {set i 0} {$i < 5} {incr i} {
+                catch {convert invalid} message opts
+                lappend codes [lindex [dict get $opts -errorcode] 2]
+            }
+            set codes
+        }]
+        ::ttrek::web::adapters::enter_layout $child
+        lappend result [$child eval {info commands convert}]
+    } finally {interp delete $child}
+    lappend result [info exists ::ttrek::web::adapters::pdfCalls($child)]
+} -result {422 422 422 422 429 {} 0}
+
+test pdf-legacy {respect application commands and discard request aliases in layouts} -body {
+    set child [pdf_child]
+    try {
+        ::ttrek::web::adapters::enter_layout $child
+        set result [$child eval {info commands ::pdf}]
+        $child eval {proc ::pdf {} {return existing}}
+        ::ttrek::web::adapters::install_pdf $child
+        list $result [$child eval {pdf}]
+    } finally {interp delete $child}
+} -result {{} existing}
+
 set failures $::tcltest::numTests(Failed)
 ::tcltest::cleanupTests
 exit [expr {$failures != 0}]
